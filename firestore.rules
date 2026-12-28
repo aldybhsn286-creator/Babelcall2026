@@ -1,0 +1,583 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -----------------------------------------------------------------------
+    // Global Primitives
+    // -----------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidPeerId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUsername(handle) {
+      return handle is string && handle.size() >= 3 && handle.size() <= 24 && handle.matches('^[a-z0-9_]+$');
+    }
+
+    function isValidRoomId(roomId) {
+      return roomId is string && roomId.size() >= 1 && roomId.size() <= 16 && roomId.matches('^[A-Z0-9\\-]+$');
+    }
+
+    function isValidLang(code) {
+      return code is string && code.size() >= 2 && code.size() <= 8 && code.matches('^[a-z]{2,8}$');
+    }
+
+    function isValidVoice(voice) {
+      return voice in ['mirror', 'Zephyr', 'Kore', 'Puck', 'Charon', 'Fenrir'];
+    }
+
+    function isValidDuckMode(mode) {
+      return mode in ['duck', 'mute_original', 'mix'];
+    }
+
+    function isValidPhotoUrl(url) {
+      return url is string && url.size() <= 500 && (url == '' || url.matches('^https://.*'));
+    }
+
+    // -----------------------------------------------------------------------
+    // Validation Blueprints
+    // -----------------------------------------------------------------------
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'username', 'displayName', 'bio', 'photoURL',
+          'language', 'targetLanguage', 'voice', 'duckMode',
+          'personalRoomId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'username', 'displayName', 'bio', 'photoURL',
+          'language', 'targetLanguage', 'voice', 'duckMode',
+          'personalRoomId', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == userId && data.uid == request.auth.uid
+        && isValidUsername(data.username)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 48
+        && data.bio is string && data.bio.size() <= 160
+        && isValidPhotoUrl(data.photoURL)
+        && isValidLang(data.language)
+        && isValidLang(data.targetLanguage)
+        && isValidVoice(data.voice)
+        && isValidDuckMode(data.duckMode)
+        && isValidRoomId(data.personalRoomId) && data.personalRoomId.size() >= 3
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivate(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'updatedAt'])
+        && data.uid is string && data.uid == userId && data.uid == request.auth.uid
+        && data.email is string && data.email.size() <= 254
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUsernameHandle(data, handle) {
+      return data.keys().hasAll([
+          'username', 'uid', 'displayName', 'personalRoomId',
+          'language', 'photoURL', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'username', 'uid', 'displayName', 'personalRoomId',
+          'language', 'photoURL', 'createdAt', 'updatedAt'
+        ])
+        && isValidUsername(data.username) && data.username == handle
+        && data.uid is string && isValidId(data.uid) && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 48
+        && isValidRoomId(data.personalRoomId) && data.personalRoomId.size() >= 3
+        && isValidLang(data.language)
+        && isValidPhotoUrl(data.photoURL)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedContact(data, contactUid) {
+      return data.keys().hasAll([
+          'contactUid', 'username', 'displayName', 'language',
+          'personalRoomId', 'photoURL', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'contactUid', 'username', 'displayName', 'language',
+          'personalRoomId', 'photoURL', 'createdAt'
+        ])
+        && data.contactUid is string && data.contactUid == contactUid && isValidId(data.contactUid)
+        && isValidUsername(data.username)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 48
+        && isValidLang(data.language)
+        && isValidRoomId(data.personalRoomId) && data.personalRoomId.size() >= 3
+        && isValidPhotoUrl(data.photoURL)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCallLog(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'roomId', 'mode', 'peerName', 'sourceLang',
+          'targetLang', 'durationSec', 'transcriptCount', 'summaryTitle',
+          'startedAt', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'roomId', 'mode', 'peerName', 'sourceLang',
+          'targetLang', 'durationSec', 'transcriptCount', 'summaryTitle',
+          'startedAt', 'createdAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && isValidRoomId(data.roomId)
+        && data.mode in ['video', 'audio', 'solo']
+        && data.peerName is string && data.peerName.size() >= 1 && data.peerName.size() <= 64
+        && isValidLang(data.sourceLang)
+        && isValidLang(data.targetLang)
+        && data.durationSec is number && data.durationSec >= 0 && data.durationSec <= 86400
+        && data.transcriptCount is number && data.transcriptCount >= 0 && data.transcriptCount <= 1000
+        && data.summaryTitle is string && data.summaryTitle.size() <= 160
+        && data.startedAt is number && data.startedAt > 0
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCallInvite(data) {
+      return data.keys().hasAll([
+          'callerUid', 'callerName', 'callerUsername', 'callerLang',
+          'calleeUid', 'calleeUsername', 'roomId', 'mode', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'callerUid', 'callerName', 'callerUsername', 'callerLang',
+          'calleeUid', 'calleeUsername', 'roomId', 'mode', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && data.callerUid is string && isValidId(data.callerUid)
+        && data.callerName is string && data.callerName.size() >= 1 && data.callerName.size() <= 48
+        && isValidUsername(data.callerUsername)
+        && isValidLang(data.callerLang)
+        && data.calleeUid is string && isValidId(data.calleeUid)
+        && data.calleeUid != data.callerUid
+        && isValidUsername(data.calleeUsername)
+        && isValidRoomId(data.roomId) && data.roomId.size() >= 3
+        && data.mode in ['video', 'audio']
+        && data.status in ['ringing', 'accepted', 'declined', 'missed', 'ended']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isInviteTerminal(status) {
+      return status in ['declined', 'missed', 'ended'];
+    }
+
+    function isValidRtcRoom(data, roomId) {
+      return data.keys().hasAll(['roomId', 'mode', 'createdBy', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['roomId', 'mode', 'createdBy', 'active', 'createdAt', 'updatedAt'])
+        && isValidRoomId(data.roomId) && data.roomId == roomId
+        && data.mode in ['video', 'audio']
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRtcPeer(data, roomId, peerId) {
+      return data.keys().hasAll([
+          'peerId', 'roomId', 'uid', 'name', 'language',
+          'muted', 'videoEnabled', 'joinedAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'peerId', 'roomId', 'uid', 'name', 'language',
+          'muted', 'videoEnabled', 'joinedAt', 'updatedAt'
+        ])
+        && isValidPeerId(data.peerId) && data.peerId == peerId
+        && isValidRoomId(data.roomId) && data.roomId == roomId
+        && data.uid is string && isValidId(data.uid) && data.uid == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 48
+        && isValidLang(data.language)
+        && data.muted is bool
+        && data.videoEnabled is bool
+        && data.joinedAt is number && data.joinedAt > 0
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRtcSignal(data, roomId, signalId) {
+      return data.keys().hasAll([
+          'id', 'roomId', 'type', 'fromPeerId', 'fromUid', 'fromName',
+          'targetPeerId', 'targetUid', 'sdpType', 'sdp',
+          'candidate', 'sdpMid', 'sdpMLineIndex', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'roomId', 'type', 'fromPeerId', 'fromUid', 'fromName',
+          'targetPeerId', 'targetUid', 'sdpType', 'sdp',
+          'candidate', 'sdpMid', 'sdpMLineIndex', 'createdAt'
+        ])
+        && isValidPeerId(data.id) && data.id == signalId
+        && isValidRoomId(data.roomId) && data.roomId == roomId
+        && data.type in ['rtc:offer', 'rtc:answer', 'rtc:ice', 'call:end']
+        && isValidPeerId(data.fromPeerId)
+        && data.fromUid is string && isValidId(data.fromUid) && data.fromUid == request.auth.uid
+        && data.fromName is string && data.fromName.size() <= 48
+        && isValidPeerId(data.targetPeerId)
+        && data.targetUid is string && isValidId(data.targetUid)
+        && data.sdpType is string && data.sdpType.size() <= 16
+        && data.sdp is string && data.sdp.size() <= 25000
+        && data.candidate is string && data.candidate.size() <= 4096
+        && data.sdpMid is string && data.sdpMid.size() <= 32
+        && data.sdpMLineIndex is number && data.sdpMLineIndex >= -1 && data.sdpMLineIndex <= 32
+        && data.createdAt is timestamp;
+    }
+
+    function isValidRtcChatMessage(data, roomId, messageId) {
+      return data.keys().hasAll([
+          'id', 'roomId', 'senderId', 'senderUid', 'senderName',
+          'sourceLang', 'text', 'timestamp', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'roomId', 'senderId', 'senderUid', 'senderName',
+          'sourceLang', 'text', 'timestamp', 'createdAt'
+        ])
+        && isValidPeerId(data.id) && data.id == messageId
+        && isValidRoomId(data.roomId) && data.roomId == roomId
+        && isValidPeerId(data.senderId)
+        && data.senderUid is string && isValidId(data.senderUid) && data.senderUid == request.auth.uid
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 48
+        && isValidLang(data.sourceLang)
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 1500
+        && data.timestamp is number && data.timestamp > 0
+        && data.createdAt is timestamp;
+    }
+
+    // -----------------------------------------------------------------------
+    // 1. Public User Profiles (/users/{userId}) — ZERO PII
+    // -----------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/usernames/$(incoming().username))
+        && getAfter(/databases/$(database)/documents/usernames/$(incoming().username)).data.uid == userId;
+
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'username', 'displayName', 'bio', 'photoURL',
+          'language', 'targetLanguage', 'voice', 'duckMode', 'updatedAt'
+        ])
+        && existsAfter(/databases/$(database)/documents/usernames/$(incoming().username))
+        && getAfter(/databases/$(database)/documents/usernames/$(incoming().username)).data.uid == userId;
+
+      allow delete: if false;
+
+      // ---------------------------------------------------------------------
+      // 2. Private Account PII (/users/{userId}/private/{docId})
+      // ---------------------------------------------------------------------
+      match /private/{docId} {
+        allow get: if isOwner(userId) && isValidId(userId) && docId == 'account';
+        allow list: if false;
+
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isOwner(userId)
+          && docId == 'account'
+          && isValidUserPrivate(incoming(), userId)
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerified()
+          && isValidId(userId)
+          && isOwner(userId)
+          && docId == 'account'
+          && isValidUserPrivate(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+
+        allow delete: if false;
+      }
+
+      // ---------------------------------------------------------------------
+      // 3. Saved Friends / Contacts (/users/{userId}/contacts/{contactUid})
+      // ---------------------------------------------------------------------
+      match /contacts/{contactUid} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(contactUid);
+        allow list: if isOwner(userId);
+
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isValidId(contactUid)
+          && isOwner(userId)
+          && contactUid != userId
+          && isValidSavedContact(incoming(), contactUid)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(contactUid));
+
+        allow update: if isVerified()
+          && isValidId(userId)
+          && isValidId(contactUid)
+          && isOwner(userId)
+          && isValidSavedContact(incoming(), contactUid)
+          && incoming().contactUid == existing().contactUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'username', 'displayName', 'language', 'personalRoomId', 'photoURL'
+          ]);
+
+        allow delete: if isVerified()
+          && isValidId(userId)
+          && isValidId(contactUid)
+          && isOwner(userId);
+      }
+
+      // ---------------------------------------------------------------------
+      // 4. Synced Call Logs (/users/{userId}/callLogs/{callId})
+      // ---------------------------------------------------------------------
+      match /callLogs/{callId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(callId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isValidId(callId)
+          && isOwner(userId)
+          && isValidCallLog(incoming(), userId)
+          && incoming().createdAt == request.time;
+
+        allow update: if isVerified()
+          && isValidId(userId)
+          && isValidId(callId)
+          && isOwner(userId)
+          && isValidCallLog(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['summaryTitle']);
+
+        allow delete: if isVerified()
+          && isValidId(userId)
+          && isValidId(callId)
+          && isOwner(userId);
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // 5. Unique handle Registry (/usernames/{username})
+    // -----------------------------------------------------------------------
+    match /usernames/{username} {
+      // Exact handle lookup is public so shareable links (/u/name) work without scraping
+      allow get: if isValidUsername(username);
+      allow list: if false;
+
+      allow create: if isVerified()
+        && isValidUsername(username)
+        && isValidUsernameHandle(incoming(), username)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.username == username;
+
+      allow update: if isVerified()
+        && isValidUsername(username)
+        && existing().uid == request.auth.uid
+        && isValidUsernameHandle(incoming(), username)
+        && incoming().uid == existing().uid
+        && incoming().username == existing().username
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'personalRoomId', 'language', 'photoURL', 'updatedAt'
+        ]);
+
+      allow delete: if isVerified()
+        && isValidUsername(username)
+        && existing().uid == request.auth.uid;
+    }
+
+    // -----------------------------------------------------------------------
+    // 6. Direct Call Invites (/callInvites/{inviteId})
+    // -----------------------------------------------------------------------
+    match /callInvites/{inviteId} {
+      allow get: if isSignedIn()
+        && isValidId(inviteId)
+        && (existing().callerUid == request.auth.uid || existing().calleeUid == request.auth.uid);
+
+      allow list: if isSignedIn()
+        && (resource.data.calleeUid == request.auth.uid || resource.data.callerUid == request.auth.uid);
+
+      allow create: if isVerified()
+        && isValidId(inviteId)
+        && isValidCallInvite(incoming())
+        && incoming().callerUid == request.auth.uid
+        && incoming().status == 'ringing'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/users/$(incoming().calleeUid));
+
+      allow update: if isVerified()
+        && isValidId(inviteId)
+        && !isInviteTerminal(existing().status)
+        && isValidCallInvite(incoming())
+        && incoming().callerUid == existing().callerUid
+        && incoming().calleeUid == existing().calleeUid
+        && incoming().roomId == existing().roomId
+        && incoming().mode == existing().mode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && (
+          (existing().calleeUid == request.auth.uid && (
+            (existing().status == 'ringing' && incoming().status in ['accepted', 'declined']) ||
+            (existing().status == 'accepted' && incoming().status == 'ended')
+          )) ||
+          (existing().callerUid == request.auth.uid && (
+            (existing().status == 'ringing' && incoming().status in ['ended', 'missed']) ||
+            (existing().status == 'accepted' && incoming().status == 'ended')
+          ))
+        );
+
+      allow delete: if false;
+    }
+
+    // -----------------------------------------------------------------------
+    // 7. WebRTC Signaling Rooms (/rooms/{roomId})
+    // -----------------------------------------------------------------------
+    match /rooms/{roomId} {
+      allow get: if isSignedIn() && isValidRoomId(roomId);
+      allow list: if false;
+
+      allow create: if isVerified()
+        && isValidRoomId(roomId)
+        && isValidRtcRoom(incoming(), roomId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidRoomId(roomId)
+        && isValidRtcRoom(incoming(), roomId)
+        && incoming().roomId == existing().roomId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['mode', 'active', 'updatedAt']);
+
+      allow delete: if isVerified()
+        && isValidRoomId(roomId)
+        && existing().createdBy == request.auth.uid;
+
+      // 7a. Room Presence Peers (/rooms/{roomId}/peers/{peerId})
+      match /peers/{peerId} {
+        allow get: if isSignedIn()
+          && isValidRoomId(roomId)
+          && isValidPeerId(peerId)
+          && exists(/databases/$(database)/documents/rooms/$(roomId));
+
+        allow list: if isSignedIn()
+          && resource.data.roomId == roomId
+          && exists(/databases/$(database)/documents/rooms/$(roomId));
+
+        allow create: if isVerified()
+          && isValidRoomId(roomId)
+          && isValidPeerId(peerId)
+          && isValidRtcPeer(incoming(), roomId, peerId)
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/rooms/$(roomId));
+
+        allow update: if isVerified()
+          && isValidRoomId(roomId)
+          && isValidPeerId(peerId)
+          && existing().uid == request.auth.uid
+          && isValidRtcPeer(incoming(), roomId, peerId)
+          && incoming().peerId == existing().peerId
+          && incoming().roomId == existing().roomId
+          && incoming().uid == existing().uid
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'language', 'muted', 'videoEnabled', 'updatedAt'
+          ]);
+
+        allow delete: if isVerified()
+          && isValidRoomId(roomId)
+          && isValidPeerId(peerId)
+          && existing().uid == request.auth.uid;
+      }
+
+      // 7b. Directed SDP / ICE Signaling (/rooms/{roomId}/signals/{signalId})
+      match /signals/{signalId} {
+        allow get: if isSignedIn()
+          && isValidRoomId(roomId)
+          && isValidPeerId(signalId)
+          && (existing().fromUid == request.auth.uid || existing().targetUid == request.auth.uid);
+
+        allow list: if isSignedIn()
+          && resource.data.roomId == roomId
+          && (resource.data.targetUid == request.auth.uid || resource.data.fromUid == request.auth.uid);
+
+        allow create: if isVerified()
+          && isValidRoomId(roomId)
+          && isValidPeerId(signalId)
+          && isValidRtcSignal(incoming(), roomId, signalId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/rooms/$(roomId));
+
+        allow update: if false;
+
+        allow delete: if isVerified()
+          && isValidRoomId(roomId)
+          && isValidPeerId(signalId)
+          && (existing().fromUid == request.auth.uid || existing().targetUid == request.auth.uid);
+      }
+
+      // 7c. Room Chat Messages (/rooms/{roomId}/messages/{messageId})
+      match /messages/{messageId} {
+        allow get: if isSignedIn()
+          && isValidRoomId(roomId)
+          && isValidPeerId(messageId)
+          && exists(/databases/$(database)/documents/rooms/$(roomId));
+
+        allow list: if isSignedIn()
+          && resource.data.roomId == roomId
+          && exists(/databases/$(database)/documents/rooms/$(roomId));
+
+        allow create: if isVerified()
+          && isValidRoomId(roomId)
+          && isValidPeerId(messageId)
+          && isValidRtcChatMessage(incoming(), roomId, messageId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/rooms/$(roomId));
+
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+  }
+}

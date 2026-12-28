@@ -1,0 +1,162 @@
+package app.babelcall.mobile;
+
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.os.Bundle;
+import android.webkit.PermissionRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+
+import androidx.annotation.NonNull;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
+
+import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebChromeClient;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Configures Android WebView for two-way WebRTC video, live microphone capture,
+ * automatic translated voice playback, and clean runtime permission handling.
+ */
+public class MainActivity extends BridgeActivity {
+    private static final int MEDIA_PERMISSION_REQUEST_CODE = 4201;
+    private PermissionRequest pendingWebPermissionRequest = null;
+    private boolean webViewConfigured = false;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        ensureAndroidMediaPermissions(null);
+        configureWebViewForWebRtc();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (!webViewConfigured) {
+            configureWebViewForWebRtc();
+        }
+    }
+
+    private void configureWebViewForWebRtc() {
+        if (webViewConfigured || this.bridge == null || this.bridge.getWebView() == null) {
+            return;
+        }
+        webViewConfigured = true;
+        WebView webView = this.bridge.getWebView();
+        WebSettings settings = webView.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setMediaPlaybackRequiresUserGesture(false);
+        settings.setJavaScriptCanOpenWindowsAutomatically(true);
+
+        webView.setWebChromeClient(new BridgeWebChromeClient(this.bridge) {
+            @Override
+            public void onPermissionRequest(final PermissionRequest request) {
+                runOnUiThread(() -> {
+                    List<String> grantable = new ArrayList<>();
+                    boolean needsCamera = false;
+                    boolean needsMic = false;
+
+                    for (String res : request.getResources()) {
+                        if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res)) {
+                            needsCamera = true;
+                            grantable.add(res);
+                        } else if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res)) {
+                            needsMic = true;
+                            grantable.add(res);
+                        }
+                    }
+
+                    if (grantable.isEmpty()) {
+                        request.deny();
+                        return;
+                    }
+
+                    boolean hasCamera = !needsCamera ||
+                        ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.CAMERA)
+                            == PackageManager.PERMISSION_GRANTED;
+                    boolean hasMic = !needsMic ||
+                        ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.RECORD_AUDIO)
+                            == PackageManager.PERMISSION_GRANTED;
+
+                    if (hasCamera && hasMic) {
+                        request.grant(grantable.toArray(new String[0]));
+                    } else {
+                        pendingWebPermissionRequest = request;
+                        ensureAndroidMediaPermissions(grantable.toArray(new String[0]));
+                    }
+                });
+            }
+
+            @Override
+            public void onPermissionRequestCanceled(PermissionRequest request) {
+                if (pendingWebPermissionRequest == request) {
+                    pendingWebPermissionRequest = null;
+                }
+                super.onPermissionRequestCanceled(request);
+            }
+        });
+    }
+
+    private void ensureAndroidMediaPermissions(String[] requestedResources) {
+        List<String> missing = new ArrayList<>();
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+                != PackageManager.PERMISSION_GRANTED) {
+            missing.add(Manifest.permission.CAMERA);
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) {
+            missing.add(Manifest.permission.RECORD_AUDIO);
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.MODIFY_AUDIO_SETTINGS)
+                != PackageManager.PERMISSION_GRANTED) {
+            missing.add(Manifest.permission.MODIFY_AUDIO_SETTINGS);
+        }
+
+        if (!missing.isEmpty()) {
+            ActivityCompat.requestPermissions(
+                this,
+                missing.toArray(new String[0]),
+                MEDIA_PERMISSION_REQUEST_CODE
+            );
+        } else if (pendingWebPermissionRequest != null && requestedResources != null) {
+            pendingWebPermissionRequest.grant(requestedResources);
+            pendingWebPermissionRequest = null;
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(
+        int requestCode,
+        @NonNull String[] permissions,
+        @NonNull int[] grantResults
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == MEDIA_PERMISSION_REQUEST_CODE && pendingWebPermissionRequest != null) {
+            List<String> allowed = new ArrayList<>();
+            boolean camGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+                == PackageManager.PERMISSION_GRANTED;
+            boolean micGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED;
+
+            for (String res : pendingWebPermissionRequest.getResources()) {
+                if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res) && camGranted) {
+                    allowed.add(res);
+                } else if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res) && micGranted) {
+                    allowed.add(res);
+                }
+            }
+
+            if (!allowed.isEmpty()) {
+                pendingWebPermissionRequest.grant(allowed.toArray(new String[0]));
+            } else {
+                pendingWebPermissionRequest.deny();
+            }
+            pendingWebPermissionRequest = null;
+        }
+    }
+}

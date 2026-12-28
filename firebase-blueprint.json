@@ -1,0 +1,656 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "Public User Profile",
+      "description": "Publicly discoverable caller profile without PII (no email or phone).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[a-z0-9_]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "bio": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "language": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 8,
+          "pattern": "^[a-z]{2,8}$"
+        },
+        "targetLanguage": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 8,
+          "pattern": "^[a-z]{2,8}$"
+        },
+        "voice": {
+          "type": "string",
+          "enum": ["mirror", "Zephyr", "Kore", "Puck", "Charon", "Fenrir"]
+        },
+        "duckMode": {
+          "type": "string",
+          "enum": ["duck", "mute_original", "mix"]
+        },
+        "personalRoomId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "username",
+        "displayName",
+        "bio",
+        "photoURL",
+        "language",
+        "targetLanguage",
+        "voice",
+        "duckMode",
+        "personalRoomId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserPrivate": {
+      "title": "Private User Account Info",
+      "description": "Owner-only PII record storing verified email address.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "UsernameHandle": {
+      "title": "Unique Username Handle",
+      "description": "Maps a unique lowercase handle to a public caller card and personal room code.",
+      "type": "object",
+      "properties": {
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[a-z0-9_]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "personalRoomId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "language": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 8,
+          "pattern": "^[a-z]{2,8}$"
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "username",
+        "uid",
+        "displayName",
+        "personalRoomId",
+        "language",
+        "photoURL",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavedContact": {
+      "title": "Saved Contact",
+      "description": "A user's saved friend/contact entry for one-tap translated calling.",
+      "type": "object",
+      "properties": {
+        "contactUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[a-z0-9_]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "language": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 8,
+          "pattern": "^[a-z]{2,8}$"
+        },
+        "personalRoomId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "contactUid",
+        "username",
+        "displayName",
+        "language",
+        "personalRoomId",
+        "photoURL",
+        "createdAt"
+      ]
+    },
+    "CallLog": {
+      "title": "Synced Call Log",
+      "description": "Owner-only summary record of a completed call.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["video", "audio", "solo"]
+        },
+        "peerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "sourceLang": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 8,
+          "pattern": "^[a-z]{2,8}$"
+        },
+        "targetLang": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 8,
+          "pattern": "^[a-z]{2,8}$"
+        },
+        "durationSec": {
+          "type": "number"
+        },
+        "transcriptCount": {
+          "type": "number"
+        },
+        "summaryTitle": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "startedAt": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "roomId",
+        "mode",
+        "peerName",
+        "sourceLang",
+        "targetLang",
+        "durationSec",
+        "transcriptCount",
+        "summaryTitle",
+        "startedAt",
+        "createdAt"
+      ]
+    },
+    "CallInvite": {
+      "title": "Direct Call Invite",
+      "description": "Real-time incoming call ring notification sent from one signed-in user to another.",
+      "type": "object",
+      "properties": {
+        "callerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "callerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "callerUsername": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[a-z0-9_]+$"
+        },
+        "callerLang": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 8,
+          "pattern": "^[a-z]{2,8}$"
+        },
+        "calleeUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "calleeUsername": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[a-z0-9_]+$"
+        },
+        "roomId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["video", "audio"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ringing", "accepted", "declined", "missed", "ended"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "callerUid",
+        "callerName",
+        "callerUsername",
+        "callerLang",
+        "calleeUid",
+        "calleeUsername",
+        "roomId",
+        "mode",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RtcRoom": {
+      "title": "WebRTC Signaling Room",
+      "description": "Shared signaling room coordinating real-time presence, SDP negotiation, ICE candidates, and chat.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["video", "audio"]
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["roomId", "mode", "createdBy", "active", "createdAt", "updatedAt"]
+    },
+    "RtcPeer": {
+      "title": "WebRTC Room Participant",
+      "description": "Live participant presence document inside an active WebRTC room.",
+      "type": "object",
+      "properties": {
+        "peerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "language": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 8,
+          "pattern": "^[a-z]{2,8}$"
+        },
+        "muted": {
+          "type": "boolean"
+        },
+        "videoEnabled": {
+          "type": "boolean"
+        },
+        "joinedAt": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "peerId",
+        "roomId",
+        "uid",
+        "name",
+        "language",
+        "muted",
+        "videoEnabled",
+        "joinedAt",
+        "updatedAt"
+      ]
+    },
+    "RtcSignal": {
+      "title": "WebRTC Signaling Message",
+      "description": "Point-to-point SDP offer/answer, ICE candidate, or call-end event between two room peers.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["rtc:offer", "rtc:answer", "rtc:ice", "call:end"]
+        },
+        "fromPeerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fromUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fromName": {
+          "type": "string",
+          "maxLength": 48
+        },
+        "targetPeerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "targetUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sdpType": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "sdp": {
+          "type": "string",
+          "maxLength": 25000
+        },
+        "candidate": {
+          "type": "string",
+          "maxLength": 4096
+        },
+        "sdpMid": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "sdpMLineIndex": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "roomId",
+        "type",
+        "fromPeerId",
+        "fromUid",
+        "fromName",
+        "targetPeerId",
+        "targetUid",
+        "sdpType",
+        "sdp",
+        "candidate",
+        "sdpMid",
+        "sdpMLineIndex",
+        "createdAt"
+      ]
+    },
+    "RtcChatMessage": {
+      "title": "WebRTC Room Chat Message",
+      "description": "In-call chat message synced via Firestore signaling.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "senderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "sourceLang": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 8,
+          "pattern": "^[a-z]{2,8}$"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1500
+        },
+        "timestamp": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "roomId",
+        "senderId",
+        "senderUid",
+        "senderName",
+        "sourceLang",
+        "text",
+        "timestamp",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public caller profile indexed by Firebase Auth UID (no email/PII)."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivate" },
+      "description": "Owner-only private account data (verified email)."
+    },
+    "/usernames/{username}": {
+      "schema": { "$ref": "#/entities/UsernameHandle" },
+      "description": "Global unique handle registry for profile links and friend lookup."
+    },
+    "/users/{userId}/contacts/{contactUid}": {
+      "schema": { "$ref": "#/entities/SavedContact" },
+      "description": "Owner-only saved friends list for instant translated calling."
+    },
+    "/users/{userId}/callLogs/{callId}": {
+      "schema": { "$ref": "#/entities/CallLog" },
+      "description": "Owner-only call history metadata synced across devices."
+    },
+    "/callInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/CallInvite" },
+      "description": "Real-time direct ringing invitations between caller and callee."
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/RtcRoom" },
+      "description": "Active WebRTC room metadata for cross-device Firebase signaling."
+    },
+    "/rooms/{roomId}/peers/{peerId}": {
+      "schema": { "$ref": "#/entities/RtcPeer" },
+      "description": "Live participant presence inside a WebRTC room."
+    },
+    "/rooms/{roomId}/signals/{signalId}": {
+      "schema": { "$ref": "#/entities/RtcSignal" },
+      "description": "Directed SDP offers, answers, ICE candidates, and call-end signals."
+    },
+    "/rooms/{roomId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/RtcChatMessage" },
+      "description": "In-call chat messages synchronized across devices."
+    }
+  }
+}
