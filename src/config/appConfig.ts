@@ -92,11 +92,14 @@ const APK_URL_KEY = 'babelcall.apkDownloadUrl.v1';
 
 export const APP_VERSION = '1.0.0';
 export const APP_BUILD_LABEL = 'Android APK · Capacitor 9';
+export const GITHUB_REPO = 'aldybhsn286-creator/Babelcall2026-apk';
+export const GITHUB_RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases`;
+export const GITHUB_ACTIONS_URL = `https://github.com/${GITHUB_REPO}/actions`;
 /**
- * Optional default direct download link for your published GitHub Release APK, e.g.:
- * 'https://github.com/<your-user>/<your-repo>/releases/latest/download/app-debug.apk'
+ * Default direct download link pointing to the automated GitHub Release APK
+ * published by `.github/workflows/android-apk.yml`.
  */
-export const DEFAULT_APK_DOWNLOAD_URL = '';
+export const DEFAULT_APK_DOWNLOAD_URL = `https://github.com/${GITHUB_REPO}/releases/download/latest/app-debug.apk`;
 
 export function getApkDownloadUrl(): string {
   try {

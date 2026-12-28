@@ -18,6 +18,9 @@ import {
   APP_VERSION,
   getApkDownloadUrl,
   getPublicAppUrl,
+  GITHUB_ACTIONS_URL,
+  GITHUB_RELEASES_URL,
+  GITHUB_REPO,
   saveApkDownloadUrl,
 } from '../config/appConfig';
 import { usePWAInstall } from '../hooks/usePWAInstall';
@@ -173,7 +176,7 @@ export function AppMenuDrawer({
                   <span>Download APK (v{APP_VERSION})</span>
                 </a>
                 <div className="flex items-center justify-between gap-2 text-[11px] text-white/65">
-                  <span className="font-mono truncate">{apkUrl}</span>
+                  <span className="font-mono truncate">{GITHUB_REPO}</span>
                   <button
                     type="button"
                     onClick={() => {
@@ -182,8 +185,29 @@ export function AppMenuDrawer({
                     }}
                     className="text-emerald-300 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
                   >
-                    {editingUrl ? 'Hide' : 'Change URL'}
+                    {editingUrl ? 'Hide URL' : 'Change URL'}
                   </button>
+                </div>
+                <div className="flex items-center gap-3 text-[11px] text-white/75 pt-0.5">
+                  <a
+                    href={GITHUB_ACTIONS_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 hover:text-emerald-300 transition-colors"
+                  >
+                    <span>Build Status</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                  <span className="text-white/25" aria-hidden="true">·</span>
+                  <a
+                    href={GITHUB_RELEASES_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 hover:text-emerald-300 transition-colors"
+                  >
+                    <span>All Releases</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
                 </div>
               </div>
             ) : (

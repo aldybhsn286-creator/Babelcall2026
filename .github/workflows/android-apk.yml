@@ -10,7 +10,7 @@ jobs:
   build-android-apk:
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
 
     steps:
       - name: Checkout repository
@@ -76,3 +76,14 @@ jobs:
           name: babelcall-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
+
+      - name: Publish latest GitHub Release APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: BabelCall Android APK (Latest)
+          body: Automated Capacitor Android debug APK build from the main branch.
+          make_latest: 'true'
+          files: android/app/build/outputs/apk/debug/app-debug.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
