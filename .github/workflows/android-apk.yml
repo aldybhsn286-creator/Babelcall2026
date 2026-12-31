@@ -88,6 +88,19 @@ jobs:
       - name: Sync Capacitor Android project
         run: npx cap sync android
 
+      - name: Verify Capacitor Android plugins & Firebase config
+        run: |
+          echo "=== google-services.json ==="
+          ls -la android/app/google-services.json || echo "MISSING!"
+          echo "=== variables.gradle ==="
+          cat android/variables.gradle || true
+          echo "=== capacitor.plugins.json ==="
+          cat android/app/src/main/assets/capacitor.plugins.json || true
+          echo "=== capacitor.config.json ==="
+          cat android/app/src/main/assets/capacitor.config.json || true
+          echo "=== capacitor.build.gradle ==="
+          cat android/app/capacitor.build.gradle || true
+
       - name: Grant execute permission for gradlew
         run: chmod +x android/gradlew
 

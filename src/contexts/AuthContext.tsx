@@ -602,6 +602,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         ) {
           return;
         }
+        if (code === 'UNIMPLEMENTED' || msg.includes('not implemented on android')) {
+          let diag = '';
+          try {
+            const bridge = (window as unknown as {
+              HummiPrivacyBridge?: { getFirebaseAuthDiag?: () => string };
+            }).HummiPrivacyBridge;
+            diag = bridge?.getFirebaseAuthDiag?.() || '';
+          } catch {
+            diag = '';
+          }
+          setAuthError(
+            diag
+              ? `إضافة دخول جوجل الأصلي لم تُحمّل (${diag})`
+              : formatAuthError(err)
+          );
+          return;
+        }
         setAuthError(formatAuthError(err));
       }
       return;

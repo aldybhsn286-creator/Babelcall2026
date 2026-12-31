@@ -21,7 +21,11 @@ import androidx.core.content.ContextCompat;
 
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebChromeClient;
+import com.getcapacitor.Plugin;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -35,10 +39,59 @@ public class MainActivity extends BridgeActivity {
     private static final String KEY_BLOCK_SCREENSHOTS = "block_screenshots";
     private PermissionRequest pendingWebPermissionRequest = null;
     private boolean webViewConfigured = false;
+    private String firebaseAuthDiag = "not-checked";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        StringBuilder diag = new StringBuilder();
+        try {
+            Class<?> fbAppClass = Class.forName("com.google.firebase.FirebaseApp");
+            Method initMethod = fbAppClass.getMethod("initializeApp", android.content.Context.class);
+            Object app = initMethod.invoke(null, this);
+            diag.append("fbInit=").append(app != null ? "ok" : "null").append("; ");
+        } catch (Throwable t) {
+            Throwable cause = t.getCause() != null ? t.getCause() : t;
+            diag.append("fbInitErr=").append(cause.getClass().getSimpleName()).append(":").append(cause.getMessage()).append("; ");
+        }
+
+        try {
+            int resId = getResources().getIdentifier("default_web_client_id", "string", getPackageName());
+            diag.append("webClientId=").append(resId != 0 ? "present" : "MISSING").append("; ");
+        } catch (Throwable t) {
+            diag.append("webClientIdErr=").append(t.getMessage()).append("; ");
+        }
+
+        try {
+            StringBuilder pj = new StringBuilder();
+            try (BufferedReader br = new BufferedReader(new InputStreamReader(getAssets().open("capacitor.plugins.json")))) {
+                String line;
+                while ((line = br.readLine()) != null) pj.append(line);
+            }
+            boolean hasPlugin = pj.toString().contains("FirebaseAuthenticationPlugin");
+            diag.append("inPluginsJson=").append(hasPlugin).append("; ");
+            if (!hasPlugin) {
+                @SuppressWarnings("unchecked")
+                Class<? extends Plugin> cls = (Class<? extends Plugin>) Class.forName(
+                    "io.capawesome.capacitorjs.plugins.firebase.authentication.FirebaseAuthenticationPlugin"
+                );
+                registerPlugin(cls);
+                diag.append("manualRegister=done; ");
+            }
+        } catch (Throwable t) {
+            Throwable cause = t.getCause() != null ? t.getCause() : t;
+            diag.append("regErr=").append(cause.getClass().getSimpleName()).append(":").append(cause.getMessage()).append("; ");
+        }
+
         super.onCreate(savedInstanceState);
+
+        try {
+            boolean loaded = this.bridge != null && this.bridge.getPlugin("FirebaseAuthentication") != null;
+            diag.append("bridgeLoaded=").append(loaded).append("; ");
+        } catch (Throwable t) {
+            diag.append("bridgeCheckErr=").append(t.getMessage()).append("; ");
+        }
+        firebaseAuthDiag = diag.toString();
+
         applyScreenshotProtectionFlag(isScreenshotBlockedPref());
         ensureAndroidMediaPermissions(null);
         configureWebViewForWebRtc();
@@ -79,6 +132,11 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public boolean isScreenshotBlocked() {
             return isScreenshotBlockedPref();
+        }
+
+        @JavascriptInterface
+        public String getFirebaseAuthDiag() {
+            return firebaseAuthDiag;
         }
     }
 
