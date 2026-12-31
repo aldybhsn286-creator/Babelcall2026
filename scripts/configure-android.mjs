@@ -72,6 +72,10 @@ if (fs.existsSync(variablesPath)) {
 const googleServicesPath = path.resolve('android/app/google-services.json');
 if (fs.existsSync(googleServicesPath)) {
   console.log('[configure-android] Verified android/app/google-services.json is present');
+  const assetsDir = path.resolve('android/app/src/main/assets');
+  fs.mkdirSync(assetsDir, { recursive: true });
+  fs.copyFileSync(googleServicesPath, path.join(assetsDir, 'hummi-firebase.json'));
+  console.log('[configure-android] Copied google-services.json fallback to assets/hummi-firebase.json');
 } else {
   console.warn('[configure-android] WARNING: android/app/google-services.json is missing — native Google Sign-In requires it.');
 }

@@ -23,6 +23,9 @@ import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebChromeClient;
 import com.getcapacitor.Plugin;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.lang.reflect.Method;
@@ -41,22 +44,109 @@ public class MainActivity extends BridgeActivity {
     private boolean webViewConfigured = false;
     private String firebaseAuthDiag = "not-checked";
 
+    private String readStringResource(String name) {
+        int resId = getResources().getIdentifier(name, "string", getPackageName());
+        if (resId == 0) return null;
+        try {
+            String value = getString(resId);
+            return (value != null && !value.trim().isEmpty()) ? value.trim() : null;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         StringBuilder diag = new StringBuilder();
         try {
             Class<?> fbAppClass = Class.forName("com.google.firebase.FirebaseApp");
-            Method initMethod = fbAppClass.getMethod("initializeApp", android.content.Context.class);
-            Object app = initMethod.invoke(null, this);
-            diag.append("fbInit=").append(app != null ? "ok" : "null").append("; ");
+            Method getAppsMethod = fbAppClass.getMethod("getApps", android.content.Context.class);
+            Object existingApps = getAppsMethod.invoke(null, this);
+            int appCount = existingApps instanceof List ? ((List<?>) existingApps).size() : 0;
+
+            Object app = null;
+            if (appCount > 0) {
+                app = fbAppClass.getMethod("getInstance").invoke(null);
+                diag.append("fbInit=existing(").append(appCount).append("); ");
+            } else {
+                app = fbAppClass.getMethod("initializeApp", android.content.Context.class).invoke(null, this);
+                if (app != null) {
+                    diag.append("fbInit=auto; ");
+                } else {
+                    String appId = readStringResource("google_app_id");
+                    String apiKey = readStringResource("google_api_key");
+                    String projectId = readStringResource("project_id");
+                    String senderId = readStringResource("gcm_defaultSenderId");
+                    String bucket = readStringResource("google_storage_bucket");
+                    diag.append("res=[")
+                        .append(appId != null ? "appId" : "!appId").append(",")
+                        .append(apiKey != null ? "apiKey" : "!apiKey").append(",")
+                        .append(projectId != null ? "proj" : "!proj").append(",")
+                        .append(senderId != null ? "sender" : "!sender")
+                        .append("]; ");
+
+                    if (appId == null || apiKey == null) {
+                        try (BufferedReader br = new BufferedReader(new InputStreamReader(getAssets().open("hummi-firebase.json")))) {
+                            StringBuilder sb = new StringBuilder();
+                            String line;
+                            while ((line = br.readLine()) != null) sb.append(line);
+                            JSONObject root = new JSONObject(sb.toString());
+                            JSONObject projInfo = root.optJSONObject("project_info");
+                            if (projInfo != null) {
+                                if (projectId == null) projectId = projInfo.optString("project_id", null);
+                                if (senderId == null) senderId = projInfo.optString("project_number", null);
+                                if (bucket == null) bucket = projInfo.optString("storage_bucket", null);
+                            }
+                            JSONArray clients = root.optJSONArray("client");
+                            if (clients != null && clients.length() > 0) {
+                                JSONObject c = clients.getJSONObject(0);
+                                JSONObject cInfo = c.optJSONObject("client_info");
+                                if (appId == null && cInfo != null) {
+                                    appId = cInfo.optString("mobilesdk_app_id", null);
+                                }
+                                JSONArray apiKeys = c.optJSONArray("api_key");
+                                if (apiKey == null && apiKeys != null && apiKeys.length() > 0) {
+                                    apiKey = apiKeys.getJSONObject(0).optString("current_key", null);
+                                }
+                            }
+                            diag.append("jsonFb=ok; ");
+                        } catch (Throwable je) {
+                            diag.append("jsonFbErr=").append(je.getClass().getSimpleName()).append("; ");
+                        }
+                    }
+
+                    if (appId != null && apiKey != null) {
+                        Class<?> optsClass = Class.forName("com.google.firebase.FirebaseOptions");
+                        Class<?> builderClass = Class.forName("com.google.firebase.FirebaseOptions$Builder");
+                        Object builder = builderClass.getDeclaredConstructor().newInstance();
+                        builderClass.getMethod("setApplicationId", String.class).invoke(builder, appId);
+                        builderClass.getMethod("setApiKey", String.class).invoke(builder, apiKey);
+                        if (projectId != null) {
+                            builderClass.getMethod("setProjectId", String.class).invoke(builder, projectId);
+                        }
+                        if (senderId != null) {
+                            builderClass.getMethod("setGcmSenderId", String.class).invoke(builder, senderId);
+                        }
+                        if (bucket != null) {
+                            builderClass.getMethod("setStorageBucket", String.class).invoke(builder, bucket);
+                        }
+                        Object opts = builderClass.getMethod("build").invoke(builder);
+                        app = fbAppClass.getMethod("initializeApp", android.content.Context.class, optsClass)
+                            .invoke(null, this, opts);
+                        diag.append("fbInit=").append(app != null ? "manualOk" : "manualNull").append("; ");
+                    } else {
+                        diag.append("fbInit=missingRes; ");
+                    }
+                }
+            }
         } catch (Throwable t) {
             Throwable cause = t.getCause() != null ? t.getCause() : t;
             diag.append("fbInitErr=").append(cause.getClass().getSimpleName()).append(":").append(cause.getMessage()).append("; ");
         }
 
         try {
-            int resId = getResources().getIdentifier("default_web_client_id", "string", getPackageName());
-            diag.append("webClientId=").append(resId != 0 ? "present" : "MISSING").append("; ");
+            String webClientId = readStringResource("default_web_client_id");
+            diag.append("webClientId=").append(webClientId != null ? "present" : "MISSING").append("; ");
         } catch (Throwable t) {
             diag.append("webClientIdErr=").append(t.getMessage()).append("; ");
         }
@@ -87,6 +177,22 @@ public class MainActivity extends BridgeActivity {
         try {
             boolean loaded = this.bridge != null && this.bridge.getPlugin("FirebaseAuthentication") != null;
             diag.append("bridgeLoaded=").append(loaded).append("; ");
+            if (!loaded) {
+                try {
+                    Class<?> fbAuthCls = Class.forName("com.google.firebase.auth.FirebaseAuth");
+                    Object authInst = fbAuthCls.getMethod("getInstance").invoke(null);
+                    diag.append("fbAuth=").append(authInst != null ? "ok" : "null").append("; ");
+                } catch (Throwable authErr) {
+                    Throwable cause = authErr.getCause() != null ? authErr.getCause() : authErr;
+                    diag.append("fbAuthErr=").append(cause.getClass().getSimpleName()).append(":").append(cause.getMessage()).append("; ");
+                }
+                try {
+                    Class.forName("com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption");
+                    diag.append("googleIdLib=ok; ");
+                } catch (Throwable libErr) {
+                    diag.append("googleIdLib=MISSING; ");
+                }
+            }
         } catch (Throwable t) {
             diag.append("bridgeCheckErr=").append(t.getMessage()).append("; ");
         }
