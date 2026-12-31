@@ -93,7 +93,7 @@ const APK_URL_KEY = 'babelcall.apkDownloadUrl.v1';
 
 export const APP_VERSION = '1.0.0';
 export const APP_BUILD_LABEL = 'Android APK · Capacitor 9';
-export const GITHUB_REPO = 'aldybhsn286-creator/Babelcall2026-apk';
+export const GITHUB_REPO = 'aldybhsn286-creator/Babelcall2026';
 export const GITHUB_RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases`;
 export const GITHUB_ACTIONS_URL = `https://github.com/${GITHUB_REPO}/actions`;
 /**
