@@ -99,17 +99,34 @@ jobs:
         run: |
           APK_PATH="android/app/build/outputs/apk/debug/app-debug.apk"
           echo "=== APK Signing Certificate Fingerprint ==="
+          CERT_OUT=""
           if [ -f "$HOME/.android/debug.keystore" ]; then
             CERT_OUT=$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -alias androiddebugkey -storepass android -keypass android 2>&1 || true)
-          else
+          fi
+          if ! echo "$CERT_OUT" | grep -q "SHA1:"; then
+            APKSIGNER=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)
+            if [ -n "$APKSIGNER" ] && [ -x "$APKSIGNER" ]; then
+              RAW_OUT=$("$APKSIGNER" verify --print-certs "$APK_PATH" 2>&1 || true)
+              SHA1_HEX=$(echo "$RAW_OUT" | grep -i "SHA-1 digest:" | head -n 1 | awk '{print $NF}' | tr '[:lower:]' '[:upper:]')
+              SHA256_HEX=$(echo "$RAW_OUT" | grep -i "SHA-256 digest:" | head -n 1 | awk '{print $NF}' | tr '[:lower:]' '[:upper:]')
+              if [ -n "$SHA1_HEX" ]; then
+                SHA1_COLONS=$(echo "$SHA1_HEX" | sed 's/\(..\)/\1:/g; s/:$//')
+                SHA256_COLONS=$(echo "$SHA256_HEX" | sed 's/\(..\)/\1:/g; s/:$//')
+                CERT_OUT="SHA1: ${SHA1_COLONS}\nSHA256: ${SHA256_COLONS}\n${RAW_OUT}"
+              else
+                CERT_OUT="$RAW_OUT"
+              fi
+            fi
+          fi
+          if ! echo "$CERT_OUT" | grep -q "SHA1:"; then
             CERT_OUT=$(keytool -printcert -jarfile "$APK_PATH" 2>&1 || true)
           fi
-          echo "$CERT_OUT"
+          printf "%b\n" "$CERT_OUT"
           {
             echo "### Android APK Signing Fingerprint (for Firebase Console)"
             echo "Package name: \`app.babelcall.mobile\`"
             echo '```'
-            echo "$CERT_OUT" | grep -E "SHA1:|SHA256:|Owner:" || echo "$CERT_OUT"
+            printf "%b\n" "$CERT_OUT" | grep -E "SHA1:|SHA256:|Owner:" || printf "%b\n" "$CERT_OUT"
             echo '```'
             echo "Copy the **SHA1** value above into Firebase Console -> Project Settings -> Your Android app -> Add fingerprint."
           } >> "$GITHUB_STEP_SUMMARY"
