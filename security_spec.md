@@ -6,6 +6,7 @@
 3. **Immutable Ownership & Timestamps**: `uid`, `ownerId`, `callerUid`, `calleeUid`, and `createdAt` cannot change after creation. Server timestamps (`request.time`) are enforced on every `createdAt` and `updatedAt`.
 4. **No Blanket Listing**: `list` on `/users`, `/usernames`, and `/users/{userId}/private` is strictly forbidden to prevent account enumeration. Exact handle lookup uses `get` on `/usernames/{username}`.
 5. **Terminal State Locking on Call Invites**: Once a `/callInvites/{inviteId}` reaches `declined`, `missed`, or `ended`, no further updates are permitted. Only the caller or callee can read or update the invite.
+6. **1:1 Direct Chat Isolation**: `/directChats/{chatId}` and its `/messages/{messageId}` subcollection are readable/writable ONLY by `participantA` or `participantB` verified via `request.auth.uid`, with `participantUids` strictly bounded to `[participantA, participantB]` (size 2).
 
 ## 2. The "Dirty Dozen" Attack Payloads (All Must Return PERMISSION_DENIED)
 1. **PII Leak**: User B attempts `get /users/userA/private/account`.
@@ -19,4 +20,4 @@
 9. **Caller Forgery**: User B creates `/callInvites/inv_3` with `callerUid: "userA"`.
 10. **Terminal Invite Re-open**: Updating a `declined` call invite back to `ringing`.
 11. **Value Poisoning**: Updating `durationSec` to `"999999"` or `9999999` on `/users/userA/callLogs/c1`.
-12. **Directory Scraping**: Running `list /usernames` or `list /callInvites` without scoping `callerUid`/`calleeUid`.
+12. **Directory Scraping / Chat Eavesdrop**: Running `list /usernames`, `list /directChats` without participant scoping, or User C reading `/directChats/userA__userB/messages/m1`.

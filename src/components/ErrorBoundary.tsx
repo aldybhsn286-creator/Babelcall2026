@@ -14,22 +14,22 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
   static getDerivedStateFromError(error: Error): State {
     return {
       hasError: true,
-      message: error.message || 'An unexpected error occurred.',
+      message: error.message || 'حدث خطأ غير متوقع.',
     };
   }
 
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen flex items-center justify-center bg-canvas text-ink p-6">
+        <div dir="rtl" className="min-h-screen flex items-center justify-center bg-canvas text-ink p-6">
           <div className="max-w-md w-full rounded-2xl bg-surface border border-hairline p-6 space-y-3 text-center">
-            <h1 className="text-lg font-semibold">Something went wrong</h1>
+            <h1 className="text-lg font-semibold">حدث خطأ ما</h1>
             <p className="text-xs text-ink-muted break-words leading-relaxed">{this.state.message}</p>
             <button
               onClick={() => window.location.reload()}
               className="mt-2 px-4 py-2 rounded-lg bg-accent hover:bg-accent-hover text-white text-xs font-medium cursor-pointer"
             >
-              Reload app
+              إعادة تحميل التطبيق
             </button>
           </div>
         </div>

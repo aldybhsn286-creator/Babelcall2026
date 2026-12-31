@@ -1,11 +1,9 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
-  Check,
-  Copy,
-  Link2,
+  Clock,
   Loader2,
-  LogOut,
-  Pencil,
+  Mail,
+  MessageSquare,
   Phone,
   Search,
   Trash2,
@@ -14,29 +12,41 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import {
-  getProfileShareUrl,
+  buildMailtoHref,
+  isValidEmailAddress,
+  lookupByEmail,
   lookupByUsername,
+  normalizeEmail,
   normalizeUsername,
   SavedContactRecord,
   UsernameHandleRecord,
 } from '../lib/userService';
+import { getPublicAppUrl } from '../config/appConfig';
 import { CallMode, getLanguage } from '../shared/types';
+import { resolveAvatarUrl } from '../utils/avatarPresets';
 
 interface ContactsViewProps {
-  onOpenProfile: () => void;
+  onOpenProfile?: () => void;
   onCallUser: (target: UsernameHandleRecord, mode: CallMode) => void;
+  onOpenChat?: (target: UsernameHandleRecord) => void;
+  onOpenPeerProfile?: (target: UsernameHandleRecord) => void;
   onToast: (message: string) => void;
 }
 
-export function ContactsView({ onOpenProfile, onCallUser, onToast }: ContactsViewProps) {
+export function ContactsView({
+  onOpenProfile,
+  onCallUser,
+  onOpenChat,
+  onOpenPeerProfile,
+  onToast,
+}: ContactsViewProps) {
+  void onOpenProfile;
   const {
     account,
-    accountLoading,
-    authError,
     contacts,
+    outgoingFriendRequests,
     signInWithGoogle,
-    signOutUser,
-    addFriend,
+    sendFriendRequest,
     removeFriend,
   } = useAuth();
 
@@ -44,20 +54,74 @@ export function ContactsView({ onOpenProfile, onCallUser, onToast }: ContactsVie
   const [searching, setSearching] = useState(false);
   const [searchResult, setSearchResult] = useState<UsernameHandleRecord | null>(null);
   const [searchNotFound, setSearchNotFound] = useState<string | null>(null);
+  const [notFoundEmail, setNotFoundEmail] = useState<string | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
-  const [copiedHandle, setCopiedHandle] = useState(false);
-  const [copiedProfile, setCopiedProfile] = useState(false);
   const [savingContact, setSavingContact] = useState(false);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteEmailError, setInviteEmailError] = useState<string | null>(null);
+
+  const normalizedQuery = searchInput.trim().toLowerCase().replace(/^@+/, '');
+
+  // Live prefix / first-letter / substring filtering of saved friends
+  const filteredContacts = useMemo(() => {
+    if (!normalizedQuery) return contacts;
+    return contacts
+      .filter((c) => {
+        const name = (c.displayName || '').toLowerCase();
+        const user = (c.username || '').toLowerCase();
+        return (
+          name.startsWith(normalizedQuery) ||
+          user.startsWith(normalizedQuery) ||
+          name.includes(normalizedQuery) ||
+          user.includes(normalizedQuery)
+        );
+      })
+      .sort((a, b) => {
+        const aStarts =
+          a.displayName.toLowerCase().startsWith(normalizedQuery) ||
+          a.username.toLowerCase().startsWith(normalizedQuery);
+        const bStarts =
+          b.displayName.toLowerCase().startsWith(normalizedQuery) ||
+          b.username.toLowerCase().startsWith(normalizedQuery);
+        if (aStarts !== bStarts) return aStarts ? -1 : 1;
+        return a.displayName.localeCompare(b.displayName);
+      });
+  }, [contacts, normalizedQuery]);
 
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
-    const handle = normalizeUsername(searchInput);
+    const raw = searchInput.trim();
     setSearchError(null);
     setSearchNotFound(null);
+    setNotFoundEmail(null);
     setSearchResult(null);
 
+    if (raw.includes('@') && raw.includes('.')) {
+      const cleanEmail = normalizeEmail(raw);
+      if (!isValidEmailAddress(cleanEmail)) {
+        setSearchError('يرجى إدخال بريد إلكتروني صحيح.');
+        return;
+      }
+      setSearching(true);
+      try {
+        const found = await lookupByEmail(cleanEmail).catch(() => null);
+        if (!found) {
+          setNotFoundEmail(cleanEmail);
+          setSearchNotFound(`لا يوجد حساب مفعّل لـ "${cleanEmail}" بعد.`);
+        } else {
+          setSearchResult(found);
+        }
+      } finally {
+        setSearching(false);
+      }
+      return;
+    }
+
+    const handle = normalizeUsername(searchInput);
     if (handle.length < 3) {
-      setSearchError('Enter at least 3 letters or numbers to search.');
+      if (filteredContacts.length === 0) {
+        setSearchError('أدخل 3 أحرف على الأقل أو بريداً إلكترونياً.');
+      }
       return;
     }
 
@@ -65,49 +129,28 @@ export function ContactsView({ onOpenProfile, onCallUser, onToast }: ContactsVie
     try {
       const found = await lookupByUsername(handle);
       if (!found) {
-        setSearchNotFound(`No user found with handle "${handle}".`);
+        setSearchNotFound(`لم يتم العثور على مستخدم بالمعرّف "${handle}".`);
       } else {
         setSearchResult(found);
       }
     } catch (err) {
-      setSearchError(err instanceof Error ? err.message : 'Lookup failed.');
+      setSearchError(err instanceof Error ? err.message : 'فشل البحث.');
     } finally {
       setSearching(false);
-    }
-  };
-
-  const handleCopyHandle = async () => {
-    if (!account) return;
-    try {
-      await navigator.clipboard.writeText(account.username);
-      setCopiedHandle(true);
-      onToast(`Handle "${account.username}" copied.`);
-      window.setTimeout(() => setCopiedHandle(false), 2000);
-    } catch {
-      onToast(`Your handle: ${account.username}`);
-    }
-  };
-
-  const handleCopyMyLink = async () => {
-    if (!account) return;
-    const url = getProfileShareUrl(account.username);
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopiedProfile(true);
-      onToast('Profile call link copied.');
-      window.setTimeout(() => setCopiedProfile(false), 2000);
-    } catch {
-      onToast(`Share your handle: ${account.username}`);
     }
   };
 
   const handleAddContact = async (target: UsernameHandleRecord) => {
     setSavingContact(true);
     try {
-      await addFriend(target);
-      onToast(`Saved ${target.username} to your friends.`);
+      const outcome = await sendFriendRequest(target);
+      onToast(
+        outcome === 'accepted'
+          ? `تمت إضافة ${target.displayName} إلى أصدقائك.`
+          : `تم إرسال طلب صداقة إلى ${target.displayName}.`
+      );
     } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Could not save friend.');
+      onToast(err instanceof Error ? err.message : 'تعذر إرسال طلب الصداقة.');
     } finally {
       setSavingContact(false);
     }
@@ -125,165 +168,139 @@ export function ContactsView({ onOpenProfile, onCallUser, onToast }: ContactsVie
   const isAlreadyFriend = (uid: string) => contacts.some((c) => c.contactUid === uid);
 
   return (
-    <div className="max-w-5xl mx-auto px-5 sm:px-8 py-6 sm:py-10 space-y-8">
-      <div className="space-y-1.5">
-        <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-ink">
-          Profile &amp; Friends
+    <div dir="rtl" className="max-w-4xl mx-auto px-4 sm:px-6 py-5 sm:py-8 space-y-6">
+      <div className="space-y-1">
+        <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-ink">
+          الأصدقاء
         </h1>
-        <p className="text-sm text-ink-muted max-w-xl">
-          Sign in with Google to get a clean, unique handle so friends can paste it to find you and call you directly with live translation.
+        <p className="text-xs sm:text-sm text-ink-muted max-w-xl leading-relaxed">
+          ابحث بالاسم أو @username أو البريد الإلكتروني للعثور على الأصدقاء ومراسلتهم أو الاتصال بهم مباشرة.
         </p>
       </div>
 
-      {/* Account / Profile card */}
-      <section className="rounded-2xl bg-surface border border-hairline p-5 sm:p-6">
-        {accountLoading ? (
-          <div className="flex items-center gap-3 py-4 text-sm text-ink-muted">
-            <Loader2 className="w-4 h-4 animate-spin" />
-            <span>Loading your profile…</span>
-          </div>
-        ) : account ? (
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-            <div className="flex items-center gap-4 min-w-0">
-              <div className="w-16 h-16 rounded-full overflow-hidden bg-surface-subtle border border-hairline flex items-center justify-center shrink-0">
-                {account.photoURL ? (
-                  <img
-                    src={account.photoURL}
-                    alt={account.displayName}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <span className="text-xl font-semibold text-ink">
-                    {account.displayName.slice(0, 1).toUpperCase()}
-                  </span>
-                )}
-              </div>
-
-              <div className="min-w-0 space-y-1">
-                <h2 className="text-lg font-semibold text-ink truncate">{account.displayName}</h2>
-                <p className="text-xs text-ink-muted flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                  <span className="font-mono font-semibold text-accent">{account.username}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>{getLanguage(account.language).label} → {getLanguage(account.targetLanguage).label}</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-mono tabular-nums">Room {account.personalRoomId}</span>
-                </p>
-                {account.bio && (
-                  <p dir="auto" className="text-xs text-ink-muted pt-0.5 max-w-md">
-                    {account.bio}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                onClick={handleCopyHandle}
-                className="inline-flex items-center gap-1.5 h-10 px-4 rounded-lg bg-accent hover:bg-accent-hover text-white text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
-              >
-                {copiedHandle ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{copiedHandle ? 'Handle copied' : 'Copy handle'}</span>
-              </button>
-
-              <button
-                onClick={handleCopyMyLink}
-                className="inline-flex items-center gap-1.5 h-10 px-3.5 rounded-lg bg-surface border border-hairline hover:bg-surface-subtle text-ink text-xs font-medium transition-colors whitespace-nowrap cursor-pointer"
-              >
-                {copiedProfile ? <Check className="w-3.5 h-3.5 text-accent" /> : <Link2 className="w-3.5 h-3.5 text-accent" />}
-                <span>{copiedProfile ? 'Link copied' : 'Copy link'}</span>
-              </button>
-
-              <button
-                onClick={onOpenProfile}
-                className="inline-flex items-center gap-1.5 h-10 px-3.5 rounded-lg bg-surface-subtle hover:bg-hairline/70 text-ink text-xs font-medium transition-colors whitespace-nowrap cursor-pointer"
-              >
-                <Pencil className="w-3.5 h-3.5" />
-                <span>Edit</span>
-              </button>
-
-              <button
-                onClick={signOutUser}
-                className="inline-flex items-center justify-center w-10 h-10 rounded-lg bg-surface border border-hairline text-ink-muted hover:text-red-600 hover:border-red-200 transition-colors cursor-pointer"
-                aria-label="Sign out"
-                title="Sign out"
-              >
-                <LogOut className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <h2 className="text-base font-semibold text-ink">Create your caller profile</h2>
-              <p className="text-xs text-ink-muted max-w-md leading-relaxed">
-                Sign in with your Google account to automatically get a unique handle, share your link, and receive direct ringing calls.
-              </p>
-              {authError && <p className="text-xs text-red-600 pt-1">{authError}</p>}
-            </div>
-
-            <button
-              onClick={signInWithGoogle}
-              className="inline-flex items-center justify-center gap-2.5 h-11 px-5 rounded-lg bg-ink hover:bg-ink/90 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
-                <path
-                  fill="#4285F4"
-                  d="M23.745 12.27c0-.79-.07-1.54-.19-2.27h-11.3v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
-                />
-                <path
-                  fill="#34A853"
-                  d="M12.255 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96h-3.98v3.09C3.515 21.3 7.565 24 12.255 24z"
-                />
-                <path
-                  fill="#FBBC05"
-                  d="M5.525 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62h-3.98a11.86 11.86 0 000 10.76l3.98-3.09z"
-                />
-                <path
-                  fill="#EA4335"
-                  d="M12.255 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C18.205 1.19 15.495 0 12.255 0c-4.69 0-8.74 2.7-10.71 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
-                />
-              </svg>
-              <span>Continue with Google</span>
-            </button>
-          </div>
-        )}
-      </section>
-
-      {/* Search user by handle */}
-      <section className="space-y-4">
-        <h2 className="text-sm font-semibold text-ink">Find someone by handle</h2>
+      {/* Search user by name, first letter, or handle */}
+      <section className="space-y-3">
         <form onSubmit={handleSearch} className="flex flex-col sm:flex-row gap-2.5">
           <div className="relative flex-1">
-            <Search className="w-4 h-4 text-ink-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-ink-muted absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
+              dir="auto"
               value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Paste handle or link (e.g. alex4829)"
-              className="w-full h-11 pl-10 pr-4 rounded-lg bg-surface border border-hairline font-mono text-sm text-ink placeholder:text-ink-muted/70 focus:outline-none focus:ring-2 focus:ring-accent/30"
+              onChange={(e) => {
+                setSearchInput(e.target.value);
+                if (!e.target.value.trim()) {
+                  setSearchResult(null);
+                  setSearchNotFound(null);
+                  setNotFoundEmail(null);
+                  setSearchError(null);
+                }
+              }}
+              placeholder="ابحث بالاسم أو @username أو البريد الإلكتروني…"
+              className="w-full h-11 pr-10 pl-4 rounded-full bg-surface-subtle border border-hairline text-sm text-ink placeholder:text-ink-muted/70 focus:outline-none focus:ring-2 focus:ring-accent/40 text-right"
             />
           </div>
           <button
             type="submit"
             disabled={searching}
-            className="h-11 px-5 rounded-lg bg-ink hover:bg-ink/90 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+            className="h-11 px-5 rounded-full bg-accent-hover hover:bg-accent text-[#0B141A] text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
           >
             {searching && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-            <span>Find user</span>
+            <span>بحث عالمي</span>
           </button>
         </form>
 
-        {searchError && <p className="text-xs text-red-600">{searchError}</p>}
-        {searchNotFound && <p className="text-xs text-ink-muted">{searchNotFound}</p>}
+        {/* Direct Invite Friend to HUMMi by Email Card */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!inviteEmail.trim()) return;
+            const cleanEmail = normalizeEmail(inviteEmail);
+            if (!isValidEmailAddress(cleanEmail)) {
+              setInviteEmailError('يرجى إدخال بريد إلكتروني صحيح.');
+              return;
+            }
+            setInviteEmailError(null);
+            setSearchInput(cleanEmail);
+            setSearchError(null);
+            setSearchNotFound(null);
+            setNotFoundEmail(null);
+            setSearchResult(null);
+            setSearching(true);
+            void lookupByEmail(cleanEmail)
+              .catch(() => null)
+              .then((found) => {
+                if (found) {
+                  setSearchResult(found);
+                  setInviteEmail('');
+                } else {
+                  setNotFoundEmail(cleanEmail);
+                  setSearchNotFound(`الدعوة جاهزة للإرسال إلى "${cleanEmail}" للانضمام إلى HUMMi.`);
+                }
+              })
+              .finally(() => setSearching(false));
+          }}
+          className="p-3.5 rounded-2xl bg-surface border border-accent/25 space-y-2.5"
+        >
+          <div className="flex items-center gap-2 text-xs font-bold text-ink">
+            <Mail className="w-4 h-4 text-accent-hover shrink-0" />
+            <span>دعوة صديق إلى التطبيق بالبريد الإلكتروني</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              type="email"
+              dir="ltr"
+              value={inviteEmail}
+              onChange={(e) => {
+                setInviteEmail(e.target.value);
+                setInviteEmailError(null);
+              }}
+              placeholder="friend@example.com"
+              className="flex-1 min-w-0 h-10 px-3.5 rounded-full bg-surface-subtle border border-hairline text-xs text-ink placeholder:text-ink-muted/60 focus:outline-none focus:ring-2 focus:ring-accent/40 text-left"
+            />
+            <button
+              type="submit"
+              disabled={searching || !inviteEmail.trim()}
+              className="h-10 px-4 rounded-full bg-accent-hover hover:bg-accent disabled:opacity-45 text-[#0B141A] text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+            >
+              <Mail className="w-3.5 h-3.5" />
+              <span>دعوة</span>
+            </button>
+          </div>
+          {inviteEmailError && <p className="text-[11px] text-red-400">{inviteEmailError}</p>}
+        </form>
+
+        {searchError && <p className="text-xs text-red-400">{searchError}</p>}
+        {searchNotFound && (
+          <div className="flex flex-wrap items-center justify-between gap-2.5 p-3 rounded-2xl bg-surface-subtle border border-hairline text-xs">
+            <span className="text-ink-muted">{searchNotFound}</span>
+            {notFoundEmail && (
+              <a
+                href={buildMailtoHref(
+                  notFoundEmail,
+                  'دعوة للانضمام إلى HUMMi',
+                  `مرحباً!\nدعاك ${account?.displayName || 'صديقك'} للانضمام إلى HUMMi للدردشة والمكالمات والألعاب الجماعية:\n${getPublicAppUrl()}${account ? `/u/${encodeURIComponent(account.username)}` : ''}`
+                )}
+                className="px-3.5 py-1.5 rounded-full bg-accent-hover hover:bg-accent text-[#0B141A] font-bold inline-flex items-center gap-1.5 shrink-0"
+              >
+                <Mail className="w-3.5 h-3.5" />
+                <span>إرسال دعوة بالبريد</span>
+              </a>
+            )}
+          </div>
+        )}
 
         {searchResult && (
-          <div className="p-4 rounded-xl bg-surface border border-accent/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-3 min-w-0">
+          <div className="p-3.5 rounded-2xl bg-surface border border-accent/30 flex items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => (onOpenPeerProfile ? onOpenPeerProfile(searchResult) : onOpenChat?.(searchResult))}
+              className="flex items-center gap-3 min-w-0 flex-1 text-right cursor-pointer rounded-xl p-1 -m-1 hover:bg-surface-subtle/60 transition-colors"
+            >
               <div className="w-12 h-12 rounded-full overflow-hidden bg-surface-subtle flex items-center justify-center shrink-0">
-                {searchResult.photoURL ? (
+                {resolveAvatarUrl(searchResult.photoURL) ? (
                   <img
-                    src={searchResult.photoURL}
+                    src={resolveAvatarUrl(searchResult.photoURL)}
                     alt={searchResult.displayName}
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-cover"
@@ -297,40 +314,70 @@ export function ContactsView({ onOpenProfile, onCallUser, onToast }: ContactsVie
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-ink truncate">{searchResult.displayName}</p>
                 <p className="text-xs text-ink-muted truncate">
-                  <span className="font-mono text-accent">{searchResult.username}</span>
+                  <span dir="ltr" className="font-mono text-accent-hover">@{searchResult.username}</span>
                   <span className="mx-1.5" aria-hidden="true">·</span>
-                  <span>Speaks {getLanguage(searchResult.language).label}</span>
+                  <span>يتحدث {getLanguage(searchResult.language).nativeLabel}</span>
                 </p>
               </div>
-            </div>
+            </button>
 
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {account && account.uid !== searchResult.uid && !isAlreadyFriend(searchResult.uid) && (
-                <button
-                  onClick={() => handleAddContact(searchResult)}
-                  disabled={savingContact}
-                  className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-surface-subtle hover:bg-hairline/80 text-ink text-xs font-medium cursor-pointer"
-                >
-                  <UserPlus className="w-3.5 h-3.5" />
-                  <span>Save friend</span>
-                </button>
-              )}
+            <div className="flex items-center gap-1.5 shrink-0">
+              {account &&
+                account.uid !== searchResult.uid &&
+                !isAlreadyFriend(searchResult.uid) &&
+                (outgoingFriendRequests.some(
+                  (r) => r.toUid === searchResult.uid && r.status === 'pending'
+                ) ? (
+                  <span
+                    className="w-10 h-10 rounded-full bg-surface-subtle text-ink-muted flex items-center justify-center"
+                    title="تم إرسال طلب الصداقة"
+                    aria-label="تم إرسال طلب الصداقة"
+                  >
+                    <Clock className="w-4 h-4 text-accent-hover" />
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleAddContact(searchResult)}
+                    disabled={savingContact}
+                    className="w-10 h-10 rounded-full bg-surface-subtle hover:bg-hairline/80 text-accent-hover flex items-center justify-center cursor-pointer"
+                    aria-label="إضافة صديق"
+                    title="إضافة صديق"
+                  >
+                    {savingContact ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserPlus className="w-4 h-4" />}
+                  </button>
+                ))}
 
               {account?.uid !== searchResult.uid && (
                 <>
+                  {onOpenChat && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenChat(searchResult)}
+                      className="w-10 h-10 rounded-full bg-surface-subtle hover:bg-hairline text-accent-hover flex items-center justify-center cursor-pointer"
+                      aria-label={`مراسلة ${searchResult.displayName}`}
+                      title="دردشة نصية"
+                    >
+                      <MessageSquare className="w-4 h-4" />
+                    </button>
+                  )}
                   <button
+                    type="button"
                     onClick={() => onCallUser(searchResult, 'audio')}
-                    className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-surface border border-hairline hover:bg-surface-subtle text-ink text-xs font-medium cursor-pointer"
+                    className="w-10 h-10 rounded-full bg-surface-subtle hover:bg-hairline text-accent-hover flex items-center justify-center cursor-pointer"
+                    aria-label={`مكالمة صوتية مع ${searchResult.displayName}`}
+                    title="مكالمة صوتية"
                   >
-                    <Phone className="w-3.5 h-3.5 text-accent" />
-                    <span>Voice</span>
+                    <Phone className="w-4 h-4" />
                   </button>
                   <button
+                    type="button"
                     onClick={() => onCallUser(searchResult, 'video')}
-                    className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-accent hover:bg-accent-hover text-white text-xs font-medium cursor-pointer"
+                    className="w-10 h-10 rounded-full bg-accent-hover hover:bg-accent text-[#0B141A] flex items-center justify-center cursor-pointer"
+                    aria-label={`مكالمة فيديو مع ${searchResult.displayName}`}
+                    title="مكالمة فيديو"
                   >
-                    <Video className="w-3.5 h-3.5" />
-                    <span>Video call</span>
+                    <Video className="w-4 h-4" />
                   </button>
                 </>
               )}
@@ -342,32 +389,48 @@ export function ContactsView({ onOpenProfile, onCallUser, onToast }: ContactsVie
       {/* Saved Friends */}
       <section className="space-y-3 pt-4 border-t border-hairline">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-ink">Saved friends</h2>
-          {account && contacts.length > 0 && (
-            <span className="text-xs font-mono text-ink-muted tabular-nums">{contacts.length}</span>
+          <h2 className="text-sm font-semibold text-ink">الأصدقاء المحفوظون</h2>
+          {account && filteredContacts.length > 0 && (
+            <span className="text-xs font-mono text-ink-muted tabular-nums">{filteredContacts.length}</span>
           )}
         </div>
 
         {!account ? (
-          <p className="text-xs text-ink-muted">
-            Sign in with Google to save friends and see them across all your devices.
-          </p>
+          <div className="rounded-2xl bg-surface border border-hairline p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="text-xs text-ink-muted">
+              سجّل الدخول بحساب جوجل لحفظ الأصدقاء والبحث عنهم وإضافتهم.
+            </p>
+            <button
+              onClick={signInWithGoogle}
+              className="h-10 px-4 rounded-full bg-accent-hover hover:bg-accent text-[#0B141A] text-xs font-bold shrink-0 cursor-pointer"
+            >
+              تسجيل الدخول بحساب Google
+            </button>
+          </div>
         ) : contacts.length === 0 ? (
           <p className="text-xs text-ink-muted">
-            Paste a friend’s handle above to add them here for one-tap calling.
+            ابحث بالمعرّف أو البريد الإلكتروني أعلاه لإضافة الأصدقاء والاتصال بهم بضغطة واحدة.
+          </p>
+        ) : filteredContacts.length === 0 ? (
+          <p className="text-xs text-ink-muted">
+            لا يوجد أصدقاء محفوظون يطابقون «{searchInput}». اضغط "بحث عالمي" للبحث بالمعرّف.
           </p>
         ) : (
-          <div className="divide-y divide-hairline rounded-xl bg-surface border border-hairline overflow-hidden">
-            {contacts.map((contact) => (
+          <div className="divide-y divide-hairline rounded-2xl bg-surface border border-hairline overflow-hidden">
+            {filteredContacts.map((contact) => (
               <div
                 key={contact.contactUid}
-                className="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                className="px-4 py-3.5 flex items-center justify-between gap-3"
               >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-full overflow-hidden bg-surface-subtle flex items-center justify-center shrink-0">
-                    {contact.photoURL ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenChat?.(contactAsHandle(contact))}
+                  className="flex items-center gap-3 min-w-0 flex-1 text-right cursor-pointer"
+                >
+                  <div className="w-11 h-11 rounded-full overflow-hidden bg-surface-subtle flex items-center justify-center shrink-0">
+                    {resolveAvatarUrl(contact.photoURL) ? (
                       <img
-                        src={contact.photoURL}
+                        src={resolveAvatarUrl(contact.photoURL)}
                         alt={contact.displayName}
                         referrerPolicy="no-referrer"
                         className="w-full h-full object-cover"
@@ -379,36 +442,46 @@ export function ContactsView({ onOpenProfile, onCallUser, onToast }: ContactsVie
                     )}
                   </div>
                   <div className="min-w-0">
-                    <p className="text-sm font-medium text-ink truncate">{contact.displayName}</p>
+                    <p className="text-sm font-semibold text-ink truncate">{contact.displayName}</p>
                     <p className="text-xs text-ink-muted truncate">
-                      <span className="font-mono">{contact.username}</span>
+                      <span dir="ltr" className="font-mono text-accent-hover">@{contact.username}</span>
                       <span className="mx-1.5" aria-hidden="true">·</span>
-                      <span>{getLanguage(contact.language).label}</span>
+                      <span>{getLanguage(contact.language).nativeLabel}</span>
                     </p>
                   </div>
-                </div>
+                </button>
 
                 <div className="flex items-center gap-1.5 shrink-0">
+                  {onOpenChat && (
+                    <button
+                      onClick={() => onOpenChat(contactAsHandle(contact))}
+                      className="w-10 h-10 rounded-full bg-surface-subtle hover:bg-hairline flex items-center justify-center text-accent-hover cursor-pointer"
+                      aria-label={`مراسلة ${contact.displayName}`}
+                      title="مراسلة"
+                    >
+                      <MessageSquare className="w-4 h-4" />
+                    </button>
+                  )}
                   <button
                     onClick={() => onCallUser(contactAsHandle(contact), 'audio')}
-                    className="w-9 h-9 rounded-lg bg-surface-subtle hover:bg-hairline/80 flex items-center justify-center text-accent cursor-pointer"
-                    aria-label={`Voice call ${contact.displayName}`}
-                    title="Voice call"
+                    className="w-10 h-10 rounded-full bg-surface-subtle hover:bg-hairline flex items-center justify-center text-accent-hover cursor-pointer"
+                    aria-label={`مكالمة صوتية مع ${contact.displayName}`}
+                    title="مكالمة صوتية"
                   >
                     <Phone className="w-4 h-4" />
                   </button>
                   <button
                     onClick={() => onCallUser(contactAsHandle(contact), 'video')}
-                    className="h-9 px-3.5 rounded-lg bg-accent hover:bg-accent-hover text-white inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer"
+                    className="h-10 px-3.5 rounded-full bg-accent-hover hover:bg-accent text-[#0B141A] inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer"
                   >
                     <Video className="w-3.5 h-3.5" />
-                    <span>Call</span>
+                    <span>فيديو</span>
                   </button>
                   <button
                     onClick={() => removeFriend(contact.contactUid)}
-                    className="w-9 h-9 rounded-lg hover:bg-red-50 flex items-center justify-center text-ink-muted hover:text-red-600 cursor-pointer"
-                    aria-label={`Remove ${contact.displayName}`}
-                    title="Remove friend"
+                    className="w-10 h-10 rounded-full hover:bg-red-950/60 flex items-center justify-center text-ink-muted hover:text-red-400 cursor-pointer"
+                    aria-label={`حذف ${contact.displayName}`}
+                    title="حذف"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>

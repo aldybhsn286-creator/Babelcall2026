@@ -26,9 +26,25 @@
           "type": "string",
           "maxLength": 160
         },
+        "aboutDuration": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "aboutAudience": {
+          "type": "string",
+          "enum": ["contacts", "everyone"]
+        },
+        "links": {
+          "type": "string",
+          "maxLength": 300
+        },
         "photoURL": {
           "type": "string",
-          "maxLength": 500
+          "maxLength": 45000
+        },
+        "coverURL": {
+          "type": "string",
+          "maxLength": 45000
         },
         "language": {
           "type": "string",
@@ -56,6 +72,12 @@
           "maxLength": 16,
           "pattern": "^[A-Z0-9\\-]+$"
         },
+        "lastSeen": {
+          "type": "number"
+        },
+        "hideLastSeen": {
+          "type": "boolean"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -82,7 +104,7 @@
     },
     "UserPrivate": {
       "title": "Private User Account Info",
-      "description": "Owner-only PII record storing verified email address.",
+      "description": "Owner-only PII record storing verified email address and optional phone number.",
       "type": "object",
       "properties": {
         "uid": {
@@ -94,6 +116,10 @@
         "email": {
           "type": "string",
           "maxLength": 254
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 32
         },
         "updatedAt": {
           "type": "string",
@@ -138,7 +164,11 @@
         },
         "photoURL": {
           "type": "string",
-          "maxLength": 500
+          "maxLength": 45000
+        },
+        "bio": {
+          "type": "string",
+          "maxLength": 160
         },
         "createdAt": {
           "type": "string",
@@ -196,7 +226,7 @@
         },
         "photoURL": {
           "type": "string",
-          "maxLength": 500
+          "maxLength": 45000
         },
         "createdAt": {
           "type": "string",
@@ -609,6 +639,409 @@
         "timestamp",
         "createdAt"
       ]
+    },
+    "DirectChat": {
+      "title": "1:1 Direct Text Chat",
+      "description": "Two-party direct text chat thread metadata for WhatsApp-style 1:1 messaging.",
+      "type": "object",
+      "properties": {
+        "chatId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "participantA": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "participantB": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "participantUids": {
+          "type": "array"
+        },
+        "lastMessageText": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "lastMessageKind": {
+          "type": "string",
+          "enum": ["text", "image", "video", "file", "audio"]
+        },
+        "lastMessageAt": {
+          "type": "number"
+        },
+        "lastSenderUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "lastMessageStatus": {
+          "type": "string",
+          "enum": ["sent", "delivered", "read"]
+        },
+        "typingUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "typingAt": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "chatId",
+        "participantA",
+        "participantB",
+        "participantUids",
+        "lastMessageText",
+        "lastMessageKind",
+        "lastMessageAt",
+        "lastSenderUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DirectChatMessage": {
+      "title": "1:1 Direct Chat Message",
+      "description": "Message or media attachment inside a 1:1 DirectChat thread.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "chatId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["text", "image", "video", "file", "audio"]
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "translation": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "mediaName": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "mediaMime": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "mediaSize": {
+          "type": "number"
+        },
+        "mediaDataUrl": {
+          "type": "string",
+          "maxLength": 200000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["sent", "delivered", "read"]
+        },
+        "deletedForAll": {
+          "type": "boolean"
+        },
+        "forwarded": {
+          "type": "boolean"
+        },
+        "reactions": {
+          "type": "object",
+          "description": "Map of participant UID to a single reaction emoji string (max 2 entries in 1:1 chat)."
+        },
+        "replyTo": {
+          "type": "object",
+          "properties": {
+            "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "senderUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "senderName": { "type": "string", "maxLength": 48 },
+            "kind": { "type": "string", "enum": ["text", "image", "video", "file", "audio"] },
+            "text": { "type": "string", "maxLength": 240 }
+          },
+          "required": ["id", "senderUid", "senderName", "kind", "text"]
+        },
+        "timestamp": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "chatId",
+        "senderUid",
+        "senderName",
+        "kind",
+        "text",
+        "translation",
+        "mediaName",
+        "mediaMime",
+        "mediaSize",
+        "mediaDataUrl",
+        "status",
+        "timestamp",
+        "createdAt"
+      ]
+    },
+    "FriendRequest": {
+      "title": "Friend Request",
+      "description": "Real-time friend request sent between signed-in users for bell notifications and mutual contacts.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fromUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fromUsername": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[a-z0-9_]+$"
+        },
+        "fromDisplayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "fromLanguage": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 8,
+          "pattern": "^[a-z]{2,8}$"
+        },
+        "fromPersonalRoomId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "fromPhotoURL": {
+          "type": "string",
+          "maxLength": 45000
+        },
+        "toUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "toUsername": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[a-z0-9_]+$"
+        },
+        "toDisplayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "toLanguage": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 8,
+          "pattern": "^[a-z]{2,8}$"
+        },
+        "toPersonalRoomId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "toPhotoURL": {
+          "type": "string",
+          "maxLength": 45000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "declined"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "fromUid",
+        "fromUsername",
+        "fromDisplayName",
+        "fromLanguage",
+        "fromPersonalRoomId",
+        "fromPhotoURL",
+        "toUid",
+        "toUsername",
+        "toDisplayName",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BlockedUser": {
+      "title": "Blocked User Entry",
+      "description": "Owner-only record of a blocked account.",
+      "type": "object",
+      "properties": {
+        "blockedUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "username": { "type": "string", "maxLength": 24 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "photoURL": { "type": "string", "maxLength": 45000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["blockedUid", "username", "displayName", "photoURL", "createdAt"]
+    },
+    "Report": {
+      "title": "User Report",
+      "description": "Abuse/safety report submitted by a user and reviewed by the owner/admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 3, "maxLength": 128 },
+        "reporterUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "reportedUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "reportedUsername": { "type": "string", "maxLength": 24 },
+        "reportedDisplayName": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "chatId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["open", "reviewed", "dismissed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "reporterUid", "reportedUid", "reportedUsername", "reportedDisplayName", "reason", "status", "createdAt"]
+    },
+    "SupportTicket": {
+      "title": "Support Ticket",
+      "description": "Direct support message from a user to the app owner/admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 3, "maxLength": 128 },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "senderUsername": { "type": "string", "maxLength": 24 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["open", "replied", "closed"] },
+        "adminReply": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "senderUid", "senderName", "senderUsername", "subject", "message", "status", "adminReply", "createdAt", "updatedAt"]
+    },
+    "GameRoom": {
+      "title": "Multiplayer Game Room",
+      "description": "Real-time turn-based multiplayer room for Ludo, Tic-Tac-Toe (XO), and Connect Four.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "minLength": 4, "maxLength": 16, "pattern": "^[A-Z0-9]+$" },
+        "gameType": { "type": "string", "enum": ["ludo", "xo", "connect4"] },
+        "hostUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "hostName": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "maxPlayers": { "type": "number" },
+        "status": { "type": "string", "enum": ["waiting", "playing", "finished"] },
+        "playerUids": { "type": "array" },
+        "playerNames": { "type": "object" },
+        "playerColors": { "type": "object" },
+        "turnUid": { "type": "string", "maxLength": 128 },
+        "diceValue": { "type": "number" },
+        "diceSeq": { "type": "number" },
+        "ludoPhase": { "type": "string", "enum": ["roll", "pick"] },
+        "consecutiveSixes": { "type": "number" },
+        "ludoTokens": { "type": "object" },
+        "xoCells": { "type": "array" },
+        "c4Cells": { "type": "array" },
+        "lastAction": { "type": "string", "maxLength": 160 },
+        "lastEventSeq": { "type": "number" },
+        "lastEventType": { "type": "string", "enum": ["none", "dice", "step", "capture", "goal", "win", "skip"] },
+        "winnerUid": { "type": "string", "maxLength": 128 },
+        "winnerName": { "type": "string", "maxLength": 48 },
+        "rematchSeq": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "roomId",
+        "gameType",
+        "hostUid",
+        "hostName",
+        "maxPlayers",
+        "status",
+        "playerUids",
+        "playerNames",
+        "playerColors",
+        "turnUid",
+        "lastAction",
+        "lastEventSeq",
+        "lastEventType",
+        "winnerUid",
+        "winnerName",
+        "rematchSeq",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EmailLookup": {
+      "title": "Privacy-Safe Email Lookup",
+      "description": "SHA-256 hash-keyed public lookup pointer for inviting or hosting users by email without storing raw email addresses.",
+      "type": "object",
+      "properties": {
+        "emailHash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "username": { "type": "string", "minLength": 3, "maxLength": 24, "pattern": "^[a-z0-9_]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "personalRoomId": { "type": "string", "minLength": 3, "maxLength": 16 },
+        "language": { "type": "string", "minLength": 2, "maxLength": 8 },
+        "photoURL": { "type": "string", "maxLength": 45000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["emailHash", "uid", "username", "displayName", "personalRoomId", "language", "photoURL", "updatedAt"]
     }
   },
   "firestore": {
@@ -618,15 +1051,23 @@
     },
     "/users/{userId}/private/{docId}": {
       "schema": { "$ref": "#/entities/UserPrivate" },
-      "description": "Owner-only private account data (verified email)."
+      "description": "Owner-only private account data (verified email and optional phone)."
     },
     "/usernames/{username}": {
       "schema": { "$ref": "#/entities/UsernameHandle" },
       "description": "Global unique handle registry for profile links and friend lookup."
     },
+    "/emailIndex/{emailHash}": {
+      "schema": { "$ref": "#/entities/EmailLookup" },
+      "description": "SHA-256 hash-keyed exact lookup registry for inviting users by email (no raw email stored, list disabled)."
+    },
     "/users/{userId}/contacts/{contactUid}": {
       "schema": { "$ref": "#/entities/SavedContact" },
       "description": "Owner-only saved friends list for instant translated calling."
+    },
+    "/users/{userId}/blocked/{blockedUid}": {
+      "schema": { "$ref": "#/entities/BlockedUser" },
+      "description": "Owner-only blocked users list."
     },
     "/users/{userId}/callLogs/{callId}": {
       "schema": { "$ref": "#/entities/CallLog" },
@@ -651,6 +1092,30 @@
     "/rooms/{roomId}/messages/{messageId}": {
       "schema": { "$ref": "#/entities/RtcChatMessage" },
       "description": "In-call chat messages synchronized across devices."
+    },
+    "/directChats/{chatId}": {
+      "schema": { "$ref": "#/entities/DirectChat" },
+      "description": "1:1 direct text chat thread metadata accessible only to the two participants (and owner admin)."
+    },
+    "/directChats/{chatId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/DirectChatMessage" },
+      "description": "1:1 direct text chat messages and compact attachment metadata (supports deletedForAll and reactions)."
+    },
+    "/friendRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/FriendRequest" },
+      "description": "Real-time incoming and outgoing friend requests."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/Report" },
+      "description": "Safety reports submitted by users and moderated by owner admin."
+    },
+    "/supportTickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Support inquiries sent to the app owner admin."
+    },
+    "/gameRooms/{roomId}": {
+      "schema": { "$ref": "#/entities/GameRoom" },
+      "description": "Real-time multiplayer game rooms for Ludo, XO, and Connect Four."
     }
   }
 }

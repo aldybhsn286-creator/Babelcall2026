@@ -53,7 +53,7 @@ export function ArchitectureBlueprint() {
           System Architecture &amp; Implementation Plan
         </h1>
         <p className="text-sm sm:text-base text-ink-muted leading-relaxed">
-          BabelCall separates real-time video transport from AI speech translation so video stays peer-to-peer while live voice translation runs over low-latency server WebSockets.
+          HUMMi separates real-time video transport from AI speech translation so video stays peer-to-peer while live voice translation runs over low-latency server WebSockets.
         </p>
       </div>
 
@@ -149,7 +149,7 @@ export function ArchitectureBlueprint() {
 
           {/* Express + WS Hub */}
           <rect x="276" y="162" width="160" height="122" rx="10" fill="#FFFFFF" stroke="#DDE2DB" strokeWidth="1.5" />
-          <text x="356" y="188" textAnchor="middle" fill="#111816" fontSize="12" fontWeight="700" fontFamily="Plus Jakarta Sans, sans-serif">BabelCall Server</text>
+          <text x="356" y="188" textAnchor="middle" fill="#111816" fontSize="12" fontWeight="700" fontFamily="Plus Jakarta Sans, sans-serif">HUMMi Server</text>
           <text x="356" y="210" textAnchor="middle" fill="#52605A" fontSize="10.5" fontFamily="IBM Plex Mono, monospace">/ws/signal (rooms)</text>
           <text x="356" y="229" textAnchor="middle" fill="#52605A" fontSize="10.5" fontFamily="IBM Plex Mono, monospace">/ws/translate (PCM)</text>
           <text x="356" y="248" textAnchor="middle" fill="#52605A" fontSize="10.5" fontFamily="IBM Plex Mono, monospace">/api/translate/text</text>

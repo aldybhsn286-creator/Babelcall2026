@@ -1,36 +1,132 @@
-export type CallMode = 'video' | 'audio';
+export type CallMode = 'video' | 'audio' | 'solo';
+export type SignalingProviderKind = 'auto' | 'websocket' | 'firebase' | 'local';
+export type ActiveSignalingKind = 'websocket' | 'firebase' | 'none' | 'local';
+export type TranslatePipelineStatus = 'idle' | 'connecting' | 'connected' | 'translating' | 'degraded' | 'error' | 'off' | 'listening' | 'speaking';
+export type PresetVoice = 'mirror' | 'Zephyr' | 'Kore' | 'Puck' | 'Aoede' | 'Charon' | 'Fenrir';
+export type DuckMode = 'duck' | 'mute' | 'off' | 'mix' | 'mute_original';
+export type AboutAudience = 'everyone' | 'contacts';
+export type DirectMessageKind = 'text' | 'image' | 'audio' | 'file' | 'video';
+export type DirectMessageStatus = 'sent' | 'delivered' | 'read';
 
-export type DuckMode = 'duck' | 'mute_original' | 'mix';
+export type BeautyFilterPreset = 'off' | 'subtle' | 'glow' | 'smooth' | 'natural' | 'glam' | string;
+export type CallPhase = 'idle' | 'ringing' | 'connecting' | 'connected' | 'ended' | 'waiting' | 'negotiating' | 'failed' | 'demo';
+export type MediaPermissionState = 'idle' | 'prompt' | 'granted' | 'denied' | 'error' | 'unsupported' | 'requesting' | 'missing' | 'busy';
+export type TranslatorMode = 'simultaneous' | 'push-to-talk' | 'bilingual' | 'off' | 'voice' | 'text';
+export type VideoArOverlay = 'none' | 'glasses' | 'sunglasses' | 'ears' | 'crown' | 'hearts' | 'blush' | 'sparkles' | string;
 
-export type PresetVoice = 'mirror' | 'Zephyr' | 'Kore' | 'Puck' | 'Charon' | 'Fenrir';
+export interface VideoFilterSettings {
+  preset: BeautyFilterPreset;
+  arOverlay: VideoArOverlay;
+  zoom: number;
+  maxFpsMode: boolean;
+  lowFpsMode?: boolean;
+  beauty?: BeautyFilterPreset;
+  brightness?: number;
+  contrast?: number;
+}
 
-export type SignalingProviderKind = 'local' | 'firebase' | 'websocket';
+export interface PeerState {
+  peerId: string;
+  uid?: string;
+  name: string;
+  language: string;
+  muted: boolean;
+  videoEnabled: boolean;
+  joinedAt: number;
+}
 
-export type ActiveSignalingKind = 'firebase' | 'websocket' | 'local' | 'none';
+export interface ChatMessage {
+  id: string;
+  senderId: string;
+  senderName: string;
+  sourceLang: string;
+  text: string;
+  translation?: string;
+  translations?: Record<string, string>;
+  timestamp: number;
+  audio?: string;
+}
 
-export type CallPhase = 'idle' | 'waiting' | 'negotiating' | 'connected' | 'failed' | 'demo';
+export interface TranscriptEntry {
+  id: string;
+  peerId: string;
+  speakerName: string;
+  sourceLang: string;
+  targetLang: string;
+  originalText: string;
+  translatedText: string;
+  isFinal?: boolean;
+  timestamp: number;
+}
 
-export type TranslatePipelineStatus =
-  | 'off'
-  | 'idle'
-  | 'connecting'
-  | 'listening'
-  | 'translating'
-  | 'speaking'
-  | 'error';
+export interface DirectMessageReplyRef {
+  id: string;
+  senderUid: string;
+  senderName: string;
+  kind: DirectMessageKind;
+  text: string;
+}
 
-export type MediaPermissionState =
-  | 'idle'
-  | 'requesting'
-  | 'granted'
-  | 'denied'
-  | 'missing'
-  | 'busy'
-  | 'unsupported';
+export interface DirectMessageRecord {
+  id: string;
+  chatId: string;
+  senderUid: string;
+  senderName: string;
+  kind: DirectMessageKind;
+  text: string;
+  translation: string;
+  mediaName: string;
+  mediaMime: string;
+  mediaSize: number;
+  mediaDataUrl: string;
+  status: DirectMessageStatus;
+  timestamp: number;
+  localBlobKey?: string;
+  autoTranslated?: boolean;
+  deletedForAll?: boolean;
+  forwarded?: boolean;
+  replyTo?: DirectMessageReplyRef;
+  reactions?: Record<string, string>;
+}
 
-export type BeautyFilterPreset = 'off' | 'natural' | 'glow';
+export interface DirectChatSummary {
+  chatId: string;
+  peerUid: string;
+  peerUsername: string;
+  peerDisplayName: string;
+  peerPhotoURL: string;
+  peerLanguage?: string;
+  peerPersonalRoomId?: string;
+  peerLastSeen?: number;
+  peerHideLastSeen?: boolean;
+  lastMessageText: string;
+  lastMessageKind: DirectMessageKind;
+  lastMessageAt: number;
+  lastSenderUid: string;
+  lastMessageStatus?: DirectMessageStatus;
+  unreadCount?: number;
+  participantA?: string;
+  participantB?: string;
+  participantUids?: string[];
+  typingUid?: string;
+  typingAt?: number;
+}
 
-export type TranslatorMode = 'off' | 'voice' | 'text';
+export interface PeerProfileInfo {
+  uid: string;
+  username: string;
+  displayName: string;
+  bio?: string;
+  aboutDuration?: string;
+  aboutAudience?: AboutAudience;
+  links?: string;
+  photoURL?: string;
+  coverURL?: string;
+  language?: string;
+  personalRoomId?: string;
+  lastSeen?: number;
+  hideLastSeen?: boolean;
+}
 
 export interface NetworkSettings {
   signalingMode: SignalingProviderKind;
@@ -145,50 +241,20 @@ export const SUPPORTED_LANGUAGES: LanguageOption[] = [
   { code: 'ur', label: 'Urdu', nativeLabel: 'اردو', dir: 'rtl' },
 ];
 
+export function getLanguage(code: string): LanguageOption {
+  const found = SUPPORTED_LANGUAGES.find((l) => l.code === code.toLowerCase());
+  return found || SUPPORTED_LANGUAGES[0];
+}
+
 export const PRESET_VOICES: { id: PresetVoice; label: string; detail: string }[] = [
   { id: 'mirror', label: 'Mirror Speaker', detail: 'Preserves vocal timbre' },
   { id: 'Zephyr', label: 'Zephyr', detail: 'Balanced, clear' },
   { id: 'Kore', label: 'Kore', detail: 'Warm, articulate' },
   { id: 'Puck', label: 'Puck', detail: 'Bright, natural' },
-  { id: 'Charon', label: 'Charon', detail: 'Deep, calm' },
-  { id: 'Fenrir', label: 'Fenrir', detail: 'Crisp, grounded' },
+  { id: 'Aoede', label: 'Aoede', detail: 'Smooth, resonant' },
+  { id: 'Charon', label: 'Charon', detail: 'Deep, steady' },
+  { id: 'Fenrir', label: 'Fenrir', detail: 'Robust, bold' },
 ];
-
-export function getLanguage(code: string): LanguageOption {
-  return SUPPORTED_LANGUAGES.find((l) => l.code === code) ?? SUPPORTED_LANGUAGES[1];
-}
-
-export interface PeerState {
-  peerId: string;
-  uid?: string;
-  name: string;
-  language: string;
-  muted: boolean;
-  videoEnabled: boolean;
-  joinedAt: number;
-}
-
-export interface TranscriptEntry {
-  id: string;
-  speakerId: string;
-  speakerName: string;
-  sourceLang: string;
-  targetLang: string;
-  originalText: string;
-  translatedText: string;
-  timestamp: number;
-  isFinal: boolean;
-}
-
-export interface ChatMessage {
-  id: string;
-  senderId: string;
-  senderName: string;
-  sourceLang: string;
-  text: string;
-  translations: Record<string, string>;
-  timestamp: number;
-}
 
 export interface CallSummary {
   title: string;
@@ -197,11 +263,19 @@ export interface CallSummary {
   actionItems: string[];
 }
 
+export type CallDirection = 'incoming' | 'outgoing' | 'solo';
+export type CallOutcome = 'completed' | 'missed';
+
 export interface CallHistoryRecord {
   id: string;
   roomId: string;
   mode: CallMode | 'solo';
+  peerUid?: string;
+  peerUsername?: string;
+  peerPhotoURL?: string;
   peerName: string;
+  direction?: CallDirection;
+  outcome?: CallOutcome;
   sourceLang: string;
   targetLang: string;
   durationSec: number;
@@ -209,6 +283,19 @@ export interface CallHistoryRecord {
   transcripts: TranscriptEntry[];
   messages: ChatMessage[];
   summary?: CallSummary;
+}
+
+export interface CallLogGroup {
+  key: string;
+  peerUid?: string;
+  peerUsername?: string;
+  peerPhotoURL?: string;
+  peerName: string;
+  calls: CallHistoryRecord[];
+  latest: CallHistoryRecord;
+  totalCount: number;
+  missedCount: number;
+  completedCount: number;
 }
 
 export interface UserProfile {
@@ -238,13 +325,13 @@ export type ServerSignalMessage =
   | { type: 'chat:translation'; messageId: string; lang: string; text: string }
   | { type: 'transcript:entry'; entry: TranscriptEntry }
   | {
-      type: 'translated:audio';
-      fromPeerId: string;
-      fromName: string;
-      sourceLang: string;
-      targetLang: string;
-      audio: string;
-    }
+       type: 'translated:audio';
+       fromPeerId: string;
+       fromName: string;
+       sourceLang: string;
+       targetLang: string;
+       audio: string;
+     }
   | { type: 'call:ended'; byPeerId: string; byName: string }
   | { type: 'pong' }
   | { type: 'error'; message: string };

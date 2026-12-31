@@ -3,9 +3,10 @@ import { getPublicAppUrl } from '../config/appConfig';
 
 const PROFILE_KEY = 'babelcall.profile.v1';
 const HISTORY_KEY = 'babelcall.history.v1';
+const CALLS_LAST_SEEN_KEY = 'babelcall.calls_last_seen.v1';
 
 export const DEFAULT_PROFILE: UserProfile = {
-  name: 'Alex Morgan',
+  name: 'مستخدم HUMMi',
   language: 'ar',
   targetLanguage: 'en',
   voice: 'mirror',
@@ -15,7 +16,13 @@ export const DEFAULT_PROFILE: UserProfile = {
 export function loadProfile(): UserProfile {
   try {
     const raw = localStorage.getItem(PROFILE_KEY);
-    if (!raw) return DEFAULT_PROFILE;
+    if (!raw) {
+      return {
+        ...DEFAULT_PROFILE,
+        language: 'ar',
+        targetLanguage: 'en',
+      };
+    }
     const parsed = JSON.parse(raw) as Partial<UserProfile>;
     return {
       name: typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name.trim().slice(0, 48) : DEFAULT_PROFILE.name,
@@ -50,10 +57,36 @@ export function loadCallHistory(): CallHistoryRecord[] {
 
 export function saveCallHistory(records: CallHistoryRecord[]): void {
   try {
-    localStorage.setItem(HISTORY_KEY, JSON.stringify(records.slice(0, 40)));
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(records.slice(0, 50)));
   } catch {
     // Ignore storage quota errors
   }
+}
+
+export function loadCallsLastSeenAt(): number {
+  try {
+    const raw = localStorage.getItem(CALLS_LAST_SEEN_KEY);
+    return raw ? Number(raw) || 0 : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function saveCallsLastSeenAt(ts: number): void {
+  try {
+    localStorage.setItem(CALLS_LAST_SEEN_KEY, String(ts));
+  } catch {}
+}
+
+export function isCallRecordMissed(record: CallHistoryRecord): boolean {
+  if (record.outcome === 'missed') return true;
+  if (record.outcome === 'completed') return false;
+  return record.durationSec === 0 && record.transcripts.length === 0;
+}
+
+export function resolveAvatarUrl(url?: string): string {
+  if (!url) return '';
+  return url;
 }
 
 export function generateRoomCode(): string {
@@ -89,9 +122,24 @@ export function formatCallDate(timestamp: number): string {
   const now = new Date();
   const sameDay = date.toDateString() === now.toDateString();
   if (sameDay) {
-    return `Today · ${formatClockTime(timestamp)}`;
+    return `اليوم · ${formatClockTime(timestamp)}`;
   }
-  return `${date.toLocaleDateString([], { month: 'short', day: 'numeric' })} · ${formatClockTime(timestamp)}`;
+  return `${date.toLocaleDateString('ar-EG', { month: 'short', day: 'numeric' })} · ${formatClockTime(timestamp)}`;
+}
+
+export function formatArabicCallTime(timestamp: number): string {
+  const d = new Date(timestamp);
+  const now = new Date();
+  const sameDay = d.toDateString() === now.toDateString();
+  const timeStr = d.toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' });
+  if (sameDay) {
+    return `اليوم، ${timeStr}`;
+  }
+  const yesterday = new Date(now.getTime() - 86400000);
+  if (d.toDateString() === yesterday.toDateString()) {
+    return `أمس، ${timeStr}`;
+  }
+  return `${d.toLocaleDateString('ar-EG', { month: 'short', day: 'numeric' })}، ${timeStr}`;
 }
 
 export function getInviteUrl(roomId: string, mode: 'video' | 'audio' = 'video'): string {

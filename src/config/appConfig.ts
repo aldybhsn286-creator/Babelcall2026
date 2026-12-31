@@ -5,7 +5,8 @@ const PUBLIC_APP_URL_KEY = 'babelcall.publicAppUrl.v1';
  * or inside a native Capacitor WebView (`https://localhost`).
  * Users can override this in the Share App modal with their own deployed domain.
  */
-export const DEFAULT_PUBLIC_APP_URL = 'https://babelcall.app';
+export const DEFAULT_PUBLIC_APP_URL =
+  'https://ais-pre-ktqrntzuuy26hvohwgguei-1054963625307.europe-west2.run.app';
 
 export function isInternalPreviewOrLocalUrl(rawUrl: string): boolean {
   try {

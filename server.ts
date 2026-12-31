@@ -126,13 +126,52 @@ const LANG_NAMES: Record<string, string> = {
   pt: 'Portuguese',
   tr: 'Turkish',
   ru: 'Russian',
+  uk: 'Ukrainian',
   hi: 'Hindi',
+  bn: 'Bengali',
+  ta: 'Tamil',
+  te: 'Telugu',
+  ml: 'Malayalam',
   ja: 'Japanese',
   ko: 'Korean',
-  zh: 'Chinese',
+  zh: 'Chinese (Simplified)',
+  'zh-tw': 'Chinese (Traditional)',
   nl: 'Dutch',
   pl: 'Polish',
+  sv: 'Swedish',
+  no: 'Norwegian',
+  da: 'Danish',
+  fi: 'Finnish',
+  el: 'Greek',
+  cs: 'Czech',
+  ro: 'Romanian',
+  hu: 'Hungarian',
+  bg: 'Bulgarian',
+  sr: 'Serbian',
+  hr: 'Croatian',
+  sk: 'Slovak',
+  fa: 'Persian',
   ur: 'Urdu',
+  he: 'Hebrew',
+  ku: 'Kurdish',
+  ps: 'Pashto',
+  th: 'Thai',
+  vi: 'Vietnamese',
+  id: 'Indonesian',
+  ms: 'Malay',
+  tl: 'Filipino / Tagalog',
+  sw: 'Swahili',
+  am: 'Amharic',
+  ha: 'Hausa',
+  yo: 'Yoruba',
+  zu: 'Zulu',
+  az: 'Azerbaijani',
+  ka: 'Georgian',
+  hy: 'Armenian',
+  kk: 'Kazakh',
+  uz: 'Uzbek',
+  sq: 'Albanian',
+  ca: 'Catalan',
 };
 
 function sanitizeRoomId(raw: string): string {
@@ -146,20 +185,58 @@ function makeId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
+const TRANSLATION_CACHE_MAX = 200;
+const TRANSLATION_CACHE_TTL_MS = 10 * 60 * 1000;
+const translationCache = new Map<string, { value: string; expiresAt: number }>();
+
+function getCachedTranslation(key: string): string | null {
+  const entry = translationCache.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    translationCache.delete(key);
+    return null;
+  }
+  // Refresh LRU order
+  translationCache.delete(key);
+  translationCache.set(key, entry);
+  return entry.value;
+}
+
+function setCachedTranslation(key: string, value: string): void {
+  if (!value) return;
+  if (translationCache.size >= TRANSLATION_CACHE_MAX) {
+    const oldestKey = translationCache.keys().next().value;
+    if (oldestKey !== undefined) translationCache.delete(oldestKey);
+  }
+  translationCache.set(key, { value, expiresAt: Date.now() + TRANSLATION_CACHE_TTL_MS });
+}
+
 async function translateTextServer(text: string, sourceLang: string, targetLang: string): Promise<string> {
   if (!API_KEY) {
     throw new Error('GEMINI_API_KEY is not configured on the server.');
   }
+  const normalizedText = text.trim().slice(0, 2000);
+  const cacheKey = `${sourceLang}->${targetLang}::${normalizedText}`;
+  const cached = getCachedTranslation(cacheKey);
+  if (cached !== null) return cached;
+
   const sourceName = LANG_NAMES[sourceLang] || sourceLang;
   const targetName = LANG_NAMES[targetLang] || targetLang;
+  const dialectGuidance =
+    sourceLang === 'ar' || targetLang === 'ar'
+      ? ' Recognize and naturally translate Egyptian Arabic (عامية مصرية), Levantine/Gulf colloquial idioms, slang, and Modern Standard Arabic accurately (e.g., "ازيك/عامل ايه", "عايز", "مش", "بتاع", "النهاردة", "كده").'
+      : '';
+
   const interaction = await ai.interactions.create({
     model: 'gemini-helium',
-    input: text,
-    system_instruction: `You are a real-time conversational translator. Translate the user's message from ${sourceName} to ${targetName}. Return ONLY the natural, idiomatic translation with no quotes, explanations, or markdown.`,
+    input: normalizedText,
+    system_instruction: `You are strictly a real-time translation engine, NOT a conversational assistant. Translate the input text from ${sourceName} to ${targetName}.${dialectGuidance} Preserve tone, intent, and emojis. NEVER answer questions, NEVER add greetings, commentary, quotes, explanations, or markdown — output ONLY the translated text itself.`,
     generation_config: { thinking_level: 'minimal' },
     store: false,
   });
-  return (interaction.output_text ?? '').trim();
+  const translated = (interaction.output_text ?? '').trim();
+  setCachedTranslation(cacheKey, translated);
+  return translated;
 }
 
 const app = express();
@@ -172,6 +249,24 @@ app.get('/api/health', (_req, res) => {
     liveTranslateConfigured: Boolean(API_KEY),
     activeRooms: rooms.size,
   });
+});
+
+// App version endpoint for seamless auto-update checks
+app.get('/api/version', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  try {
+    const verPath = path.resolve(__dirname, 'public', 'version.json');
+    const distVerPath = path.resolve(__dirname, 'dist', 'version.json');
+    const filePath = fs.existsSync(distVerPath) ? distVerPath : verPath;
+    if (fs.existsSync(filePath)) {
+      const parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8')) as Record<string, unknown>;
+      res.json(parsed);
+      return;
+    }
+  } catch {
+    // Fallback below
+  }
+  res.json({ version: '9.3.0', build: '2026.12.29.1', name: 'HUMMi' });
 });
 
 // Active room occupancy lookup for lobby join feedback
@@ -211,6 +306,127 @@ app.post('/api/translate/text', async (req, res) => {
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Translation failed.';
     console.error('[translate/text]', message);
+    res.status(502).json({ error: message });
+  }
+});
+
+// Dedicated LRU cache for UI localization strings (24h TTL, keeps chat cache separate)
+const UI_CACHE_MAX = 3000;
+const uiTranslationCache = new Map<string, string>();
+
+function getUiCached(key: string): string | undefined {
+  const val = uiTranslationCache.get(key);
+  if (val === undefined) return undefined;
+  uiTranslationCache.delete(key);
+  uiTranslationCache.set(key, val);
+  return val;
+}
+
+function setUiCached(key: string, val: string): void {
+  if (!val) return;
+  if (uiTranslationCache.size >= UI_CACHE_MAX) {
+    const oldest = uiTranslationCache.keys().next().value;
+    if (oldest !== undefined) uiTranslationCache.delete(oldest);
+  }
+  uiTranslationCache.set(key, val);
+}
+
+// REST batch UI translation endpoint (translates the entire app UI into ANY language)
+app.post('/api/translate/ui', async (req, res) => {
+  try {
+    const targetLangRaw = typeof req.body?.targetLang === 'string' ? req.body.targetLang.trim().toLowerCase() : '';
+    const targetNameRaw = typeof req.body?.targetName === 'string' ? req.body.targetName.trim() : '';
+    const rawStrings = Array.isArray(req.body?.strings) ? req.body.strings : [];
+
+    if (!targetLangRaw || targetLangRaw === 'ar') {
+      res.json({ translations: rawStrings.map((s: unknown) => (typeof s === 'string' ? s : '')) });
+      return;
+    }
+
+    const strings: string[] = rawStrings
+      .slice(0, 60)
+      .map((s: unknown) => (typeof s === 'string' ? s.trim().slice(0, 260) : ''));
+
+    if (strings.length === 0) {
+      res.json({ translations: [] });
+      return;
+    }
+
+    const results: string[] = new Array(strings.length).fill('');
+    const missingIndexes: number[] = [];
+    const missingTexts: string[] = [];
+
+    for (let i = 0; i < strings.length; i += 1) {
+      const s = strings[i];
+      if (!s) continue;
+      const cacheKey = `${targetLangRaw}::${s}`;
+      const hit = getUiCached(cacheKey);
+      if (hit !== undefined) {
+        results[i] = hit;
+      } else {
+        missingIndexes.push(i);
+        missingTexts.push(s);
+      }
+    }
+
+    if (missingTexts.length === 0) {
+      res.json({ translations: results });
+      return;
+    }
+
+    if (!API_KEY) {
+      res.status(503).json({ error: 'GEMINI_API_KEY is not configured on the server.', translations: results });
+      return;
+    }
+
+    const targetLanguageLabel = (LANG_NAMES[targetLangRaw] || targetNameRaw || targetLangRaw).slice(0, 50);
+
+    const interaction = await ai.interactions.create({
+      model: 'gemini-helium',
+      input: JSON.stringify(missingTexts),
+      system_instruction: `You are a mobile app UI localization engine for the messaging & live-translation app "HUMMi". Translate each Arabic UI string in the input JSON array into natural, concise, idiomatic ${targetLanguageLabel} suitable for buttons, labels, settings rows, menus, and status messages. Rules: Keep "HUMMi", "@username", "WebRTC", "STUN / TURN", "APK", "PWA", "AI", "Admin", emojis, and numbers intact. Return a JSON object with key "translations" containing an array of strings with the EXACT SAME LENGTH and order as the input array. Do NOT add explanations.`,
+      generation_config: { thinking_level: 'minimal' },
+      store: false,
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: {
+          type: 'object',
+          properties: {
+            translations: {
+              type: 'array',
+              items: { type: 'string' },
+              description: 'Translated UI strings in the exact same order and count as the input array.',
+            },
+          },
+          required: ['translations'],
+        },
+      },
+    });
+
+    let parsedTranslations: string[] = [];
+    try {
+      const parsed = JSON.parse((interaction.output_text ?? '{}').trim()) as { translations?: unknown };
+      if (Array.isArray(parsed?.translations)) {
+        parsedTranslations = parsed.translations.map((x) => (typeof x === 'string' ? x.trim() : ''));
+      }
+    } catch {
+      parsedTranslations = [];
+    }
+
+    missingIndexes.forEach((origIdx, k) => {
+      const src = missingTexts[k];
+      const translated = parsedTranslations[k] || '';
+      if (translated) {
+        results[origIdx] = translated;
+        setUiCached(`${targetLangRaw}::${src}`, translated);
+      }
+    });
+
+    res.json({ translations: results });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'UI translation failed.';
+    console.error('[translate/ui]', message);
     res.status(502).json({ error: message });
   }
 });
@@ -428,9 +644,9 @@ signalWss.on('connection', (ws: WebSocket) => {
       return;
     }
 
-    if (type === 'call:end') {
+    if (type === 'call:end' || type === 'call:cancelled' || type === 'call:cancel') {
       broadcastRoom(room, {
-        type: 'call:ended',
+        type: type === 'call:end' ? 'call:ended' : 'call:cancelled',
         byPeerId: sender.peerId,
         byName: sender.name,
       }, sender.peerId);
@@ -478,12 +694,44 @@ translateWss.on('connection', async (clientWs: WebSocket, req) => {
   let activeTranscriptId = makeId('tr');
   let inputBuffer = '';
   let outputBuffer = '';
+  let lastCommittedOutput = '';
+  let lastCommittedAt = 0;
   let flushTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const mergeTranscriptChunk = (existing: string, incoming: string): string => {
+    const prev = existing;
+    const next = incoming;
+    if (!next) return prev;
+    const prevTrim = prev.trim();
+    const nextTrim = next.trim();
+    if (!nextTrim) return prev;
+    if (!prevTrim) return next;
+    // Ignore exact duplicate cumulative chunk emissions
+    if (prevTrim === nextTrim || prevTrim.endsWith(nextTrim)) return prev;
+    if (nextTrim.startsWith(prevTrim)) return next;
+    // Avoid overlapping suffix/prefix duplication
+    const maxOverlap = Math.min(prevTrim.length, nextTrim.length, 48);
+    for (let len = maxOverlap; len >= 6; len--) {
+      if (prevTrim.endsWith(nextTrim.slice(0, len))) {
+        return prevTrim + nextTrim.slice(len);
+      }
+    }
+    return prev + next;
+  };
 
   const commitTranscript = (isFinal: boolean) => {
     const cleanIn = inputBuffer.trim();
     const cleanOut = outputBuffer.trim();
     if (!cleanIn && !cleanOut) return;
+
+    // Drop duplicate rapid re-translations of the exact same sentence within 4s
+    const now = Date.now();
+    if (isFinal && cleanOut && cleanOut === lastCommittedOutput && now - lastCommittedAt < 4000) {
+      activeTranscriptId = makeId('tr');
+      inputBuffer = '';
+      outputBuffer = '';
+      return;
+    }
 
     const entry: TranscriptRecord = {
       id: activeTranscriptId,
@@ -493,7 +741,7 @@ translateWss.on('connection', async (clientWs: WebSocket, req) => {
       targetLang,
       originalText: cleanIn,
       translatedText: cleanOut,
-      timestamp: Date.now(),
+      timestamp: now,
       isFinal,
     };
 
@@ -518,6 +766,10 @@ translateWss.on('connection', async (clientWs: WebSocket, req) => {
     }
 
     if (isFinal) {
+      if (cleanOut) {
+        lastCommittedOutput = cleanOut;
+        lastCommittedAt = now;
+      }
       activeTranscriptId = makeId('tr');
       inputBuffer = '';
       outputBuffer = '';
@@ -530,13 +782,22 @@ translateWss.on('connection', async (clientWs: WebSocket, req) => {
       if (!closed && (inputBuffer.trim() || outputBuffer.trim())) {
         commitTranscript(true);
       }
-    }, 1800);
+    }, 950);
   };
 
+  const sourceLangName = LANG_NAMES[sourceLang] || sourceLang;
+  const targetLangName = LANG_NAMES[targetLang] || targetLang;
   const config: Record<string, unknown> = {
     responseModalities: [Modality.AUDIO],
     inputAudioTranscription: {},
     outputAudioTranscription: {},
+    systemInstruction: {
+      parts: [
+        {
+          text: `You are a fast, decisive, strictly ONE-SHOT simultaneous live speech interpreter from ${sourceLangName} to ${targetLangName}. Fully comprehend Egyptian Arabic (عامية مصرية), colloquial Arabic dialects, slang, and Modern Standard Arabic. Rules: (1) Speak the direct, concise ${targetLangName} translation EXACTLY ONCE per spoken phrase and STOP immediately. (2) NEVER repeat, echo, restate, rephrase, or summarize what was already translated. (3) NEVER answer questions, NEVER act as a chatbot, NEVER add greetings, filler words, or commentary. (4) Respond immediately with low latency and stay completely silent until the next new spoken phrase.`,
+        },
+      ],
+    },
     translationConfig: {
       targetLanguageCode: targetLang,
       echoTargetLanguage: false,
@@ -575,13 +836,13 @@ translateWss.on('connection', async (clientWs: WebSocket, req) => {
           if (!content) return;
 
           if (content.inputTranscription?.text) {
-            inputBuffer += content.inputTranscription.text;
+            inputBuffer = mergeTranscriptChunk(inputBuffer, content.inputTranscription.text);
             commitTranscript(false);
             scheduleFlush();
           }
 
           if (content.outputTranscription?.text) {
-            outputBuffer += content.outputTranscription.text;
+            outputBuffer = mergeTranscriptChunk(outputBuffer, content.outputTranscription.text);
             commitTranscript(false);
             scheduleFlush();
           }
@@ -757,7 +1018,7 @@ async function startServer() {
   }
 
   server.listen(PORT, '0.0.0.0', () => {
-    console.log(`BabelCall server running on http://localhost:${PORT}`);
+    console.log(`HUMMi server running on http://localhost:${PORT}`);
   });
 }
 

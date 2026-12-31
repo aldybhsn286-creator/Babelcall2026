@@ -1,14 +1,14 @@
 {
   "id": "/",
-  "name": "BabelCall — Live Translated Calls",
-  "short_name": "BabelCall",
+  "name": "HUMMi — Live Translated Calls",
+  "short_name": "HUMMi",
   "description": "Cross-lingual voice and video calling with real-time speech-to-speech translation.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "theme_color": "#0f766e",
-  "background_color": "#f6f7f8",
+  "theme_color": "#0B141A",
+  "background_color": "#0B141A",
   "icons": [
     {
       "src": "/pwa-192x192.png",

@@ -1,5 +1,5 @@
 {
-  "name": "BabelCall",
+  "name": "HUMMi",
   "description": "Cross-lingual voice and video calling powered by real-time speech-to-speech translation.",
   "requestFramePermissions": ["camera", "microphone"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

@@ -1,8 +1,11 @@
 package app.babelcall.mobile;
 
 import android.Manifest;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -23,12 +26,15 @@ import java.util.List;
  */
 public class MainActivity extends BridgeActivity {
     private static final int MEDIA_PERMISSION_REQUEST_CODE = 4201;
+    private static final String PRIVACY_PREFS_NAME = "hummi_privacy_prefs";
+    private static final String KEY_BLOCK_SCREENSHOTS = "block_screenshots";
     private PermissionRequest pendingWebPermissionRequest = null;
     private boolean webViewConfigured = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        applyScreenshotProtectionFlag(isScreenshotBlockedPref());
         ensureAndroidMediaPermissions(null);
         configureWebViewForWebRtc();
     }
@@ -36,8 +42,38 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onResume() {
         super.onResume();
+        applyScreenshotProtectionFlag(isScreenshotBlockedPref());
         if (!webViewConfigured) {
             configureWebViewForWebRtc();
+        }
+    }
+
+    private boolean isScreenshotBlockedPref() {
+        SharedPreferences prefs = getSharedPreferences(PRIVACY_PREFS_NAME, MODE_PRIVATE);
+        return prefs.getBoolean(KEY_BLOCK_SCREENSHOTS, true);
+    }
+
+    private void applyScreenshotProtectionFlag(boolean blocked) {
+        runOnUiThread(() -> {
+            if (blocked) {
+                getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            } else {
+                getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            }
+        });
+    }
+
+    private class HummiPrivacyBridge {
+        @JavascriptInterface
+        public void setScreenshotBlocked(boolean blocked) {
+            SharedPreferences prefs = getSharedPreferences(PRIVACY_PREFS_NAME, MODE_PRIVATE);
+            prefs.edit().putBoolean(KEY_BLOCK_SCREENSHOTS, blocked).apply();
+            applyScreenshotProtectionFlag(blocked);
+        }
+
+        @JavascriptInterface
+        public boolean isScreenshotBlocked() {
+            return isScreenshotBlockedPref();
         }
     }
 
@@ -52,6 +88,7 @@ public class MainActivity extends BridgeActivity {
         settings.setDomStorageEnabled(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setJavaScriptCanOpenWindowsAutomatically(true);
+        webView.addJavascriptInterface(new HummiPrivacyBridge(), "HummiPrivacyBridge");
 
         webView.setWebChromeClient(new BridgeWebChromeClient(this.bridge) {
             @Override

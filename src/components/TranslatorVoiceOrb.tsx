@@ -53,18 +53,18 @@ export function TranslatorVoiceOrb({
   const targetInfo = getLanguage(targetLang);
 
   const stateLabel = isSameLang
-    ? 'Pick language'
+    ? 'اختر اللغة'
     : status === 'speaking'
-    ? 'Speaking'
+    ? 'يتحدث'
     : status === 'translating'
-    ? 'Translating'
+    ? 'يُترجم'
     : status === 'listening'
-    ? 'Listening'
+    ? 'يستمع'
     : status === 'connecting'
-    ? 'Connecting'
+    ? 'جارٍ الاتصال'
     : status === 'error'
-    ? 'Retry voice'
-    : 'Voice Ready';
+    ? 'أعد المحاولة'
+    : 'الصوت جاهز';
 
   const ringClass = isSameLang
     ? 'border-amber-300/60 bg-amber-400/15'
@@ -98,16 +98,16 @@ export function TranslatorVoiceOrb({
     <div className="absolute bottom-4 left-3 sm:left-5 z-20 flex flex-col items-start gap-2">
       {/* Quick Voice & Ducking Popover */}
       {popoverOpen && (
-        <div className="w-[264px] max-w-[calc(100vw-24px)] p-3.5 rounded-2xl bg-stage-surface/95 backdrop-blur-md border border-stage-border shadow-2xl text-white text-xs space-y-3">
+        <div dir="rtl" className="w-[264px] max-w-[calc(100vw-24px)] p-3.5 rounded-2xl bg-stage-surface/95 backdrop-blur-md border border-stage-border shadow-2xl text-white text-xs space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1.5 font-semibold">
               <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Voice Translator</span>
+              <span>المترجم الصوتي</span>
             </div>
             <button
               onClick={() => setPopoverOpen(false)}
               className="w-6 h-6 rounded-md flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10 cursor-pointer"
-              aria-label="Close voice translator popover"
+              aria-label="إغلاق نافذة المترجم الصوتي"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -121,14 +121,14 @@ export function TranslatorVoiceOrb({
                 className="inline-flex items-center gap-1 font-semibold text-emerald-300 hover:underline cursor-pointer"
               >
                 <RefreshCw className="w-3 h-3" />
-                <span>Reconnect translator</span>
+                <span>إعادة ربط المترجم</span>
               </button>
             </div>
           )}
 
           <div className="grid grid-cols-2 gap-2">
             <label className="block">
-              <span className="text-[10px] text-white/55 block mb-1">I speak</span>
+              <span className="text-[10px] text-white/55 block mb-1">أتحدث</span>
               <select
                 value={sourceLang}
                 onChange={(e) => onUpdateLanguages(e.target.value, targetLang)}
@@ -142,7 +142,7 @@ export function TranslatorVoiceOrb({
               </select>
             </label>
             <label className="block">
-              <span className="text-[10px] text-white/55 block mb-1">Translate to</span>
+              <span className="text-[10px] text-white/55 block mb-1">ترجمة إلى</span>
               <select
                 value={targetLang}
                 onChange={(e) => onUpdateLanguages(sourceLang, e.target.value)}
@@ -158,7 +158,7 @@ export function TranslatorVoiceOrb({
           </div>
 
           <label className="block">
-            <span className="text-[10px] text-white/55 block mb-1">Translated voice</span>
+            <span className="text-[10px] text-white/55 block mb-1">الصوت المترجم</span>
             <select
               value={voice}
               onChange={(e) => onUpdateVoice(e.target.value as PresetVoice)}
@@ -174,13 +174,13 @@ export function TranslatorVoiceOrb({
 
           {!isSolo && (
             <div>
-              <span className="text-[10px] text-white/55 block mb-1">Original peer audio</span>
+              <span className="text-[10px] text-white/55 block mb-1">صوت الطرف الآخر الأصلي</span>
               <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-stage border border-stage-border">
                 {(
                   [
-                    { id: 'duck', label: 'Duck 14%' },
-                    { id: 'mute_original', label: 'Mute' },
-                    { id: 'mix', label: 'Full' },
+                    { id: 'duck', label: 'خفض 14%' },
+                    { id: 'mute_original', label: 'كتم' },
+                    { id: 'mix', label: 'كامل' },
                   ] as { id: DuckMode; label: string }[]
                 ).map((opt) => (
                   <button
@@ -207,7 +207,7 @@ export function TranslatorVoiceOrb({
               }}
               className="flex-1 h-8 rounded-lg bg-white/10 hover:bg-white/15 text-[11px] font-medium cursor-pointer"
             >
-              Switch to Text
+              التبديل إلى نص
             </button>
             <button
               onClick={() => {
@@ -216,7 +216,7 @@ export function TranslatorVoiceOrb({
               }}
               className="h-8 px-3 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-200 text-[11px] font-medium cursor-pointer"
             >
-              Off
+              إيقاف
             </button>
           </div>
         </div>
@@ -232,7 +232,7 @@ export function TranslatorVoiceOrb({
           setPopoverOpen((prev) => !prev);
         }}
         className="group flex items-center gap-2.5 pr-3 pl-1 py-1 rounded-full bg-black/55 hover:bg-black/70 backdrop-blur-md border border-white/15 shadow-2xl transition-colors cursor-pointer"
-        title={`Voice Translator (${sourceInfo.label} → ${targetInfo.label}) — tap to adjust`}
+        title={`المترجم الصوتي (${sourceInfo.label} ← ${targetInfo.label}) — اضغط للضبط`}
       >
         <span className="relative flex items-center justify-center w-11 h-11 shrink-0">
           <span
@@ -264,7 +264,7 @@ export function TranslatorVoiceOrb({
           <span className="block text-[11px] font-semibold text-white whitespace-nowrap">
             {stateLabel}
           </span>
-          <span className="block text-[10px] font-mono text-white/65 uppercase whitespace-nowrap">
+          <span dir="ltr" className="block text-[10px] font-mono text-white/65 uppercase whitespace-nowrap">
             {sourceLang} → {targetLang}
           </span>
         </span>

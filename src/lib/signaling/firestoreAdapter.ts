@@ -449,7 +449,9 @@ export class FirestoreSignalingAdapter implements SignalingAdapter {
         ),
       ]);
       const deletions = [
-        ...sentSnap.docs.map((d) => deleteDoc(d.ref).catch(() => {})),
+        ...sentSnap.docs
+          .filter((d) => d.data()?.type !== 'call:end')
+          .map((d) => deleteDoc(d.ref).catch(() => {})),
         ...recvSnap.docs.map((d) => deleteDoc(d.ref).catch(() => {})),
       ];
       await Promise.all(deletions);

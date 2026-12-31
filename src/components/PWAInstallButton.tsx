@@ -19,7 +19,7 @@ export function PWAInstallButton({ onToast }: PWAInstallButtonProps) {
     if (isInstallable) {
       const result = await install();
       if (result === 'accepted') {
-        onToast?.('BabelCall installed to your device.');
+        onToast?.('تم تثبيت تطبيق HUMMi على جهازك.');
       } else if (result === 'unavailable') {
         setGuideOpen(true);
       }
@@ -33,14 +33,15 @@ export function PWAInstallButton({ onToast }: PWAInstallButtonProps) {
       <button
         onClick={() => void handleClick()}
         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface border border-hairline text-xs font-medium text-ink hover:bg-surface-subtle transition-colors cursor-pointer whitespace-nowrap"
-        title="Install BabelCall to your home screen"
+        title="تثبيت HUMMi على الشاشة الرئيسية"
       >
         <Download className="w-3.5 h-3.5 text-accent" />
-        <span>Install App</span>
+        <span>تثبيت التطبيق</span>
       </button>
 
       {guideOpen && (
         <div
+          dir="rtl"
           className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/55 backdrop-blur-xs"
           role="dialog"
           aria-modal="true"
@@ -51,13 +52,13 @@ export function PWAInstallButton({ onToast }: PWAInstallButtonProps) {
               <div className="flex items-center gap-2">
                 <Smartphone className="w-4 h-4 text-accent" />
                 <h2 id="install-app-title" className="text-sm font-semibold">
-                  Install BabelCall
+                  تثبيت HUMMi
                 </h2>
               </div>
               <button
                 onClick={() => setGuideOpen(false)}
                 className="w-8 h-8 rounded-lg flex items-center justify-center text-ink-muted hover:text-ink hover:bg-surface-subtle cursor-pointer"
-                aria-label="Close install instructions"
+                aria-label="إغلاق تعليمات التثبيت"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -65,56 +66,56 @@ export function PWAInstallButton({ onToast }: PWAInstallButtonProps) {
 
             <div className="p-5 space-y-4 text-xs leading-relaxed">
               <p className="text-ink-muted">
-                Install BabelCall directly onto your home screen for full-screen video calls, faster startup, and no browser address bar.
+                ثبّت HUMMi مباشرة على شاشتك الرئيسية لمكالمات فيديو بملء الشاشة وتشغيل أسرع بدون شريط عنوان المتصفح.
               </p>
 
               {isIOS ? (
                 <ol className="space-y-2.5 p-3.5 rounded-xl bg-surface-subtle border border-hairline list-decimal list-inside text-ink">
                   <li>
-                    Open this page in <strong>Safari</strong> on iPhone or iPad.
+                    افتح هذه الصفحة في متصفح <strong>Safari</strong> على آيفون أو آيباد.
                   </li>
                   <li className="flex items-center gap-1.5 flex-wrap">
-                    <span>Tap the</span>
+                    <span>اضغط على زر</span>
                     <strong className="inline-flex items-center gap-1">
-                      <Share className="w-3.5 h-3.5 text-accent" /> Share
+                      <Share className="w-3.5 h-3.5 text-accent" /> مشاركة
                     </strong>
-                    <span>button in the Safari toolbar.</span>
+                    <span>في شريط أدوات Safari.</span>
                   </li>
                   <li>
-                    Scroll down and tap <strong>Add to Home Screen</strong>, then <strong>Add</strong>.
+                    مرّر للأسفل واضغط <strong>إضافة إلى الشاشة الرئيسية</strong>، ثم <strong>إضافة</strong>.
                   </li>
                 </ol>
               ) : (
                 <ol className="space-y-2.5 p-3.5 rounded-xl bg-surface-subtle border border-hairline list-decimal list-inside text-ink">
                   <li>
                     {isAndroid ? (
-                      <span>Open your hosted BabelCall link in <strong>Google Chrome</strong>.</span>
+                      <span>افتح رابط HUMMi في متصفح <strong>Google Chrome</strong>.</span>
                     ) : (
-                      <span>Open your hosted BabelCall link in <strong>Chrome or Edge</strong>.</span>
+                      <span>افتح رابط HUMMi في متصفح <strong>Chrome أو Edge</strong>.</span>
                     )}
                   </li>
                   <li>
-                    Tap the{' '}
+                    اضغط على زر{' '}
                     <strong className="inline-flex items-center gap-0.5">
-                      <MoreVertical className="w-3.5 h-3.5 text-accent inline" /> menu
+                      <MoreVertical className="w-3.5 h-3.5 text-accent inline" /> القائمة
                     </strong>{' '}
-                    button in the browser toolbar.
+                    في شريط أدوات المتصفح.
                   </li>
                   <li>
-                    Tap <strong>Install app</strong> or <strong>Add to Home screen</strong>, then confirm.
+                    اضغط <strong>تثبيت التطبيق</strong> أو <strong>إضافة إلى الشاشة الرئيسية</strong>، ثم أكّد.
                   </li>
                 </ol>
               )}
 
               <p className="text-[11px] text-ink-muted">
-                Tip: If you are viewing inside an embedded preview frame, open the public hosted link in a standalone browser tab to trigger the native install prompt.
+                نصيحة: إذا كنت تشاهد التطبيق داخل إطار معاينة مضمّن، افتح الرابط المباشر في تبويب متصفح مستقل لتفعيل نافذة التثبيت التلقائية.
               </p>
 
               <button
                 onClick={() => setGuideOpen(false)}
-                className="w-full h-10 rounded-lg bg-ink hover:bg-ink/90 text-white text-xs font-semibold cursor-pointer"
+                className="w-full h-10 rounded-lg bg-accent-hover hover:bg-accent text-[#0B141A] text-xs font-semibold cursor-pointer"
               >
-                Got it
+                حسناً
               </button>
             </div>
           </div>

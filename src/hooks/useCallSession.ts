@@ -16,6 +16,7 @@ import {
   TranscriptEntry,
   TranslatePipelineStatus,
   TranslatorMode,
+  VideoFilterSettings,
 } from '../shared/types';
 import {
   computeRmsLevel,
@@ -26,6 +27,7 @@ import {
   buildRtcConfiguration,
   hasTurnConfigured,
 } from '../utils/networkConfig';
+import { loadVideoFilterSettings, saveVideoFilterSettings } from '../utils/chatStorage';
 import { OutgoingVideoFilterPipeline } from '../utils/videoFilters';
 import { createSignalingAdapter, SignalingAdapter } from '../lib/signaling';
 
@@ -154,7 +156,7 @@ function classifyMediaError(
   if (name === 'SecurityError') {
     return {
       state: 'unsupported',
-      message: `Browser blocked ${kind} access on this origin (SecurityError). Open BabelCall over HTTPS.`,
+      message: `Browser blocked ${kind} access on this origin (SecurityError). Open HUMMi over HTTPS.`,
     };
   }
   const detail = err instanceof Error && err.message ? `: ${err.message}` : '.';
@@ -179,8 +181,18 @@ export function useCallSession(onCallEnded?: (payload: CallSessionEndedPayload) 
   const [muted, setMuted] = useState(false);
   const [videoEnabled, setVideoEnabled] = useState(true);
   const [facingMode, setFacingMode] = useState<'user' | 'environment'>('user');
-  const [beautyFilter, setBeautyFilterState] = useState<BeautyFilterPreset>('off');
-  const [applyFilterToOutgoing, setApplyFilterToOutgoingState] = useState(false);
+  const [videoFilterSettings, setVideoFilterSettingsState] = useState<VideoFilterSettings>(() =>
+    loadVideoFilterSettings()
+  );
+  const [beautyFilter, setBeautyFilterState] = useState<BeautyFilterPreset>(
+    () => loadVideoFilterSettings().preset
+  );
+  const [applyFilterToOutgoing, setApplyFilterToOutgoingState] = useState(true);
+  const [audioOutputDevices, setAudioOutputDevices] = useState<MediaDeviceInfo[]>([]);
+  const [selectedAudioOutputId, setSelectedAudioOutputId] = useState<string>('');
+  const [bluetoothEnabled, setBluetoothEnabled] = useState(false);
+  const [hasBluetoothDevice, setHasBluetoothDevice] = useState(false);
+  const [audioRouteMode, setAudioRouteMode] = useState<'earpiece' | 'speaker' | 'bluetooth'>('speaker');
   const [translatorMode, setTranslatorModeState] = useState<TranslatorMode>('voice');
   const [sourceLang, setSourceLang] = useState('ar');
   const [targetLang, setTargetLang] = useState('en');
@@ -210,8 +222,9 @@ export function useCallSession(onCallEnded?: (payload: CallSessionEndedPayload) 
   const startedAtRef = useRef(0);
   const mutedRef = useRef(false);
   const facingModeRef = useRef<'user' | 'environment'>('user');
-  const beautyFilterRef = useRef<BeautyFilterPreset>('off');
-  const applyFilterToOutgoingRef = useRef(false);
+  const videoFilterSettingsRef = useRef<VideoFilterSettings>(loadVideoFilterSettings());
+  const beautyFilterRef = useRef<BeautyFilterPreset>(videoFilterSettingsRef.current.preset);
+  const applyFilterToOutgoingRef = useRef(true);
   const translatorModeRef = useRef<TranslatorMode>('voice');
   const translateEnabledRef = useRef(true);
   const translateStatusRef = useRef<TranslatePipelineStatus>('off');
@@ -880,9 +893,22 @@ export function useCallSession(onCallEnded?: (payload: CallSessionEndedPayload) 
       let hasLocalVideo = false;
       if (stream) {
         for (const track of stream.getTracks()) {
-          pc.addTrack(track, stream);
+          const sender = pc.addTrack(track, stream);
           if (track.kind === 'audio') hasLocalAudio = true;
-          if (track.kind === 'video') hasLocalVideo = true;
+          if (track.kind === 'video') {
+            hasLocalVideo = true;
+            try {
+              const params = sender.getParameters();
+              if (params.encodings && params.encodings.length > 0) {
+                params.encodings[0].maxBitrate = 900_000;
+                params.encodings[0].maxFramerate = 24;
+                params.degradationPreference = 'balanced';
+                void sender.setParameters(params).catch(() => {});
+              }
+            } catch {
+              // Ignore on browsers that don't expose setParameters before negotiation
+            }
+          }
         }
       }
 
@@ -983,6 +1009,12 @@ export function useCallSession(onCallEnded?: (payload: CallSessionEndedPayload) 
           setRemoteVideoVersion((v) => v + 1);
           syncTrackDiagnostics();
         };
+
+        // Upgrade call layout cleanly to video when remote peer turns on camera during an audio call
+        if (event.track.kind === 'video' && sessionModeRef.current === 'audio') {
+          sessionModeRef.current = 'video';
+          setSessionMode('video');
+        }
 
         event.track.onmute = refreshRemoteStream;
         event.track.onunmute = refreshRemoteStream;
@@ -1143,7 +1175,14 @@ export function useCallSession(onCallEnded?: (payload: CallSessionEndedPayload) 
     remoteAudioBlockedRef.current = false;
     playbackCtxBlockedRef.current = false;
     userOverrodeTargetRef.current = false;
+    remotePeerRef.current = null;
+    remoteStreamRef.current = null;
+    pendingIceRef.current = [];
+    makingOfferRef.current = false;
+    ignoreOfferRef.current = false;
+    isSettingRemoteAnswerPendingRef.current = false;
     setLocalStream(null);
+    setRemoteStream(null);
     setRemotePeer(null);
     setIsTranslatorSpeaking(false);
     setConnectionState('disconnected');
@@ -1233,7 +1272,7 @@ export function useCallSession(onCallEnded?: (payload: CallSessionEndedPayload) 
       if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
         setMediaPermissionState('unsupported');
         setMediaError(
-          'Camera and microphone API is unavailable in this browser context. Open BabelCall over HTTPS in Chrome, Safari, or Edge.'
+          'Camera and microphone API is unavailable in this browser context. Open HUMMi over HTTPS in Chrome, Safari, or Edge.'
         );
       } else {
         try {
@@ -1244,7 +1283,12 @@ export function useCallSession(onCallEnded?: (payload: CallSessionEndedPayload) 
               autoGainControl: true,
             },
             video: wantVideo
-              ? { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' }
+              ? {
+                  width: { ideal: 640, max: 1280 },
+                  height: { ideal: 480, max: 720 },
+                  frameRate: { ideal: 24, max: 30 },
+                  facingMode: 'user',
+                }
               : false,
           });
           setMediaPermissionState('granted');
@@ -1447,6 +1491,12 @@ export function useCallSession(onCallEnded?: (payload: CallSessionEndedPayload) 
             peersByIdRef.current.set(peer.peerId, peer);
             setRemotePeer(peer);
             remotePeerRef.current = peer;
+            if (peer.videoEnabled && sessionModeRef.current === 'audio') {
+              sessionModeRef.current = 'video';
+              setSessionMode('video');
+            }
+            setRemoteVideoVersion((v) => v + 1);
+            syncTrackDiagnostics();
             if (
               !userOverrodeTargetRef.current &&
               peer.language &&
@@ -1463,11 +1513,42 @@ export function useCallSession(onCallEnded?: (payload: CallSessionEndedPayload) 
             peersByIdRef.current.delete(leftPeerId);
             patchDiagnostics({ roomPeerCount: peersByIdRef.current.size + 1 });
             if (remotePeerRef.current?.peerId === leftPeerId) {
-              setCallNotice(`${remotePeerRef.current.name} left the call`);
+              const endedName = remotePeerRef.current.name;
+              const wasConnected =
+                durationRef.current > 0 ||
+                pcRef.current?.connectionState === 'connected' ||
+                pcRef.current?.iceConnectionState === 'connected';
               setRemotePeer(null);
               remotePeerRef.current = null;
               closePeerConnection();
               setCallPhase('waiting');
+              if (wasConnected) {
+                // If peer left after being connected (even if call:end was missed), finish cleanly
+                window.setTimeout(() => {
+                  if (
+                    sessionModeRef.current !== 'idle' &&
+                    !remotePeerRef.current &&
+                    peersByIdRef.current.size === 0
+                  ) {
+                    const endedMode = sessionModeRef.current;
+                    const endedPayload: CallSessionEndedPayload = {
+                      roomId: roomIdRef.current,
+                      mode: endedMode,
+                      peerName: endedName || `Room ${roomIdRef.current}`,
+                      sourceLang: sourceLangRef.current,
+                      targetLang: targetLangRef.current,
+                      durationSec: durationRef.current,
+                      startedAt: startedAtRef.current,
+                      transcripts: transcriptsRef.current,
+                      messages: messagesRef.current,
+                    };
+                    sessionModeRef.current = 'idle';
+                    setSessionMode('idle');
+                    cleanupAll();
+                    onCallEndedRef.current?.(endedPayload);
+                  }
+                }, 900);
+              }
             }
           },
           onOffer: async (fromPeerId, sdp) => {
@@ -1577,7 +1658,26 @@ export function useCallSession(onCallEnded?: (payload: CallSessionEndedPayload) 
             }
           },
           onCallEnded: (_byPeerId, byName) => {
-            setCallNotice(`${byName} ended the call`);
+            const endedMode = sessionModeRef.current;
+            if (endedMode === 'idle') return;
+            const endedPayload: CallSessionEndedPayload = {
+              roomId: roomIdRef.current,
+              mode: endedMode,
+              peerName:
+                endedMode === 'solo'
+                  ? 'Interpreter Booth'
+                  : remotePeerRef.current?.name || byName || `Room ${roomIdRef.current}`,
+              sourceLang: sourceLangRef.current,
+              targetLang: targetLangRef.current,
+              durationSec: durationRef.current,
+              startedAt: startedAtRef.current,
+              transcripts: transcriptsRef.current,
+              messages: messagesRef.current,
+            };
+            sessionModeRef.current = 'idle';
+            setSessionMode('idle');
+            cleanupAll();
+            onCallEndedRef.current?.(endedPayload);
           },
           onError: (message) => {
             patchDiagnostics({ lastError: message });
@@ -1641,6 +1741,14 @@ export function useCallSession(onCallEnded?: (payload: CallSessionEndedPayload) 
     onCallEndedRef.current?.(endedPayload);
   }, [cleanupAll]);
 
+  const cancelCall = useCallback(() => {
+    const mode = sessionModeRef.current;
+    if (mode === 'idle') return;
+    sessionModeRef.current = 'idle';
+    setSessionMode('idle');
+    cleanupAll();
+  }, [cleanupAll]);
+
   const toggleMute = useCallback(() => {
     const next = !mutedRef.current;
     mutedRef.current = next;
@@ -1656,7 +1764,7 @@ export function useCallSession(onCallEnded?: (payload: CallSessionEndedPayload) 
 
   const syncOutgoingVideoTrack = useCallback(
     async (
-      preset: BeautyFilterPreset,
+      filterSettings: VideoFilterSettings,
       sendFiltered: boolean,
       rawTrackOverride?: MediaStreamTrack | null
     ) => {
@@ -1666,12 +1774,19 @@ export function useCallSession(onCallEnded?: (payload: CallSessionEndedPayload) 
           : rawVideoTrackRef.current ?? localStreamRef.current?.getVideoTracks()[0] ?? null;
       if (!rawTrack) return;
 
+      const needsCanvasFilter =
+        sendFiltered &&
+        !filterSettings.maxFpsMode &&
+        (filterSettings.preset !== 'off' ||
+          filterSettings.arOverlay !== 'none' ||
+          filterSettings.zoom > 1.01);
+
       let outgoingTrack: MediaStreamTrack = rawTrack;
-      if (sendFiltered && preset !== 'off') {
+      if (needsCanvasFilter) {
         if (!filterPipelineRef.current) {
           filterPipelineRef.current = new OutgoingVideoFilterPipeline();
         }
-        const filtered = filterPipelineRef.current.start(rawTrack, preset);
+        const filtered = filterPipelineRef.current.start(rawTrack, filterSettings);
         if (filtered) {
           outgoingTrack = filtered;
         }
@@ -1714,24 +1829,29 @@ export function useCallSession(onCallEnded?: (payload: CallSessionEndedPayload) 
   );
 
   const toggleVideo = useCallback(async () => {
-    const stream = localStreamRef.current;
-    if (!stream) return;
+    const stream = localStreamRef.current ?? new MediaStream();
+    localStreamRef.current = stream;
     const tracks = stream.getVideoTracks();
     if (tracks.length > 0) {
       const next = !tracks[0].enabled;
       tracks[0].enabled = next;
+      if (next && sessionModeRef.current === 'audio') {
+        sessionModeRef.current = 'video';
+        setSessionMode('video');
+      }
       setVideoEnabled(next);
       signalingRef.current?.updatePeer({ videoEnabled: next });
       syncTrackDiagnostics();
       return;
     }
 
-    // No camera track exists yet — acquire one and attach/replace cleanly with renegotiation if needed
+    // No camera track exists yet — acquire one, upgrade audio->video mode, and renegotiate cleanly
     try {
       const camStream = await navigator.mediaDevices.getUserMedia({
         video: {
-          width: { ideal: 1280 },
-          height: { ideal: 720 },
+          width: { ideal: 640, max: 1280 },
+          height: { ideal: 480, max: 720 },
+          frameRate: { ideal: 24, max: 30 },
           facingMode: { ideal: facingModeRef.current },
         },
       });
@@ -1740,8 +1860,13 @@ export function useCallSession(onCallEnded?: (payload: CallSessionEndedPayload) 
       stream.addTrack(newTrack);
       setLocalStream(new MediaStream(stream.getTracks()));
 
+      if (sessionModeRef.current === 'audio') {
+        sessionModeRef.current = 'video';
+        setSessionMode('video');
+      }
+
       await syncOutgoingVideoTrack(
-        beautyFilterRef.current,
+        videoFilterSettingsRef.current,
         applyFilterToOutgoingRef.current,
         newTrack
       );
@@ -1758,78 +1883,195 @@ export function useCallSession(onCallEnded?: (payload: CallSessionEndedPayload) 
 
   const flipCamera = useCallback(async () => {
     if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
-      setMediaError('Camera switching is not supported on this browser.');
+      setMediaError('Camera switching is not supported in this browser.');
       return;
     }
-    const nextFacing: 'user' | 'environment' =
-      facingModeRef.current === 'user' ? 'environment' : 'user';
+
+    const currentFacing = facingModeRef.current;
+    const nextFacing: 'user' | 'environment' = currentFacing === 'user' ? 'environment' : 'user';
+    const currentStream = localStreamRef.current ?? new MediaStream();
+    const oldVideoTracks = currentStream.getVideoTracks();
+    const audioTracks = currentStream.getAudioTracks();
+    const oldSettings = oldVideoTracks[0]?.getSettings();
+    const oldDeviceId = oldSettings?.deviceId;
+
+    // 1. Inspect available cameras before stopping active stream
+    let videoDevices: MediaDeviceInfo[] = [];
     try {
-      const camStream = await navigator.mediaDevices.getUserMedia({
+      if (typeof navigator.mediaDevices.enumerateDevices === 'function') {
+        const all = await navigator.mediaDevices.enumerateDevices();
+        videoDevices = all.filter((d) => d.kind === 'videoinput');
+      }
+    } catch {
+      // Ignore enumeration limitations
+    }
+
+    // 2. Dispose canvas pipeline and stop active video track(s) FIRST so Android/mobile hardware frees the camera
+    if (filterPipelineRef.current) {
+      filterPipelineRef.current.dispose();
+      filterPipelineRef.current = null;
+    }
+    for (const old of oldVideoTracks) {
+      try {
+        old.stop();
+      } catch {
+        // Ignore stop errors
+      }
+    }
+
+    let acquiredStream: MediaStream | null = null;
+    let resolvedFacing: 'user' | 'environment' = nextFacing;
+
+    // 3. Try exact facingMode first (most reliable on Android WebView & iOS Safari)
+    try {
+      acquiredStream = await navigator.mediaDevices.getUserMedia({
         video: {
-          width: { ideal: 1280 },
-          height: { ideal: 720 },
-          facingMode: { ideal: nextFacing },
+          width: { ideal: 640, max: 1280 },
+          height: { ideal: 480, max: 720 },
+          frameRate: { ideal: 24, max: 30 },
+          facingMode: { exact: nextFacing },
         },
       });
-      const newTrack = camStream.getVideoTracks()[0];
-      if (!newTrack) return;
-
-      const currentStream = localStreamRef.current ?? new MediaStream();
-      const oldVideoTracks = currentStream.getVideoTracks();
-      const audioTracks = currentStream.getAudioTracks();
-
-      // Dispose any running canvas filter pipeline before stopping the old camera track
-      if (filterPipelineRef.current) {
-        filterPipelineRef.current.dispose();
-        filterPipelineRef.current = null;
+    } catch {
+      // 4. Fallback: pick an alternate videoinput deviceId if >= 2 cameras are reported
+      const alternateDevice = videoDevices.find((d) => d.deviceId && d.deviceId !== oldDeviceId);
+      if (alternateDevice) {
+        try {
+          acquiredStream = await navigator.mediaDevices.getUserMedia({
+            video: {
+              width: { ideal: 640, max: 1280 },
+              height: { ideal: 480, max: 720 },
+              frameRate: { ideal: 24, max: 30 },
+              deviceId: { exact: alternateDevice.deviceId },
+            },
+          });
+        } catch {
+          acquiredStream = null;
+        }
       }
-      for (const old of oldVideoTracks) {
-        old.stop();
-      }
-
-      const nextStream = new MediaStream([...audioTracks, newTrack]);
-      rawVideoTrackRef.current = newTrack;
-      localStreamRef.current = nextStream;
-      facingModeRef.current = nextFacing;
-      setFacingMode(nextFacing);
-      setLocalStream(nextStream);
-      setVideoEnabled(true);
-      setMediaError(null);
-
-      await syncOutgoingVideoTrack(
-        beautyFilterRef.current,
-        applyFilterToOutgoingRef.current,
-        newTrack
-      );
-
-      signalingRef.current?.updatePeer({ videoEnabled: true });
-      syncTrackDiagnostics();
-    } catch (err) {
-      const camIssue = classifyMediaError(err, 'camera');
-      setMediaError(camIssue.message);
     }
+
+    // 5. Final attempt with ideal facingMode only if multiple cameras exist
+    if (!acquiredStream && videoDevices.length >= 2) {
+      try {
+        acquiredStream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            width: { ideal: 640, max: 1280 },
+            height: { ideal: 480, max: 720 },
+            frameRate: { ideal: 24, max: 30 },
+            facingMode: { ideal: nextFacing },
+          },
+        });
+      } catch {
+        acquiredStream = null;
+      }
+    }
+
+    if (!acquiredStream || !acquiredStream.getVideoTracks()[0]) {
+      // Restore previous camera cleanly so video never goes black
+      resolvedFacing = currentFacing;
+      try {
+        const restoreStream = await navigator.mediaDevices.getUserMedia({
+          video: oldDeviceId
+            ? {
+                deviceId: { exact: oldDeviceId },
+                width: { ideal: 640, max: 1280 },
+                height: { ideal: 480, max: 720 },
+                frameRate: { ideal: 24, max: 30 },
+              }
+            : {
+                facingMode: { ideal: currentFacing },
+                width: { ideal: 640, max: 1280 },
+                height: { ideal: 480, max: 720 },
+                frameRate: { ideal: 24, max: 30 },
+              },
+        });
+        const restoredTrack = restoreStream.getVideoTracks()[0];
+        if (restoredTrack) {
+          const restoredMedia = new MediaStream([...audioTracks, restoredTrack]);
+          rawVideoTrackRef.current = restoredTrack;
+          localStreamRef.current = restoredMedia;
+          setLocalStream(restoredMedia);
+          await syncOutgoingVideoTrack(
+            videoFilterSettingsRef.current,
+            applyFilterToOutgoingRef.current,
+            restoredTrack
+          );
+        }
+      } catch {
+        // Unable to re-acquire old camera
+      }
+      setCallNotice('Unable to switch — only one camera is available or the other camera is busy.');
+      syncTrackDiagnostics();
+      return;
+    }
+
+    const newTrack = acquiredStream.getVideoTracks()[0];
+    const detectedFacing = newTrack.getSettings().facingMode;
+    if (detectedFacing === 'user' || detectedFacing === 'environment') {
+      resolvedFacing = detectedFacing;
+    }
+
+    const nextStream = new MediaStream([...audioTracks, newTrack]);
+    rawVideoTrackRef.current = newTrack;
+    localStreamRef.current = nextStream;
+    facingModeRef.current = resolvedFacing;
+    setFacingMode(resolvedFacing);
+    setLocalStream(nextStream);
+    setVideoEnabled(true);
+    setMediaError(null);
+    setCallNotice(null);
+
+    await syncOutgoingVideoTrack(
+      videoFilterSettingsRef.current,
+      applyFilterToOutgoingRef.current,
+      newTrack
+    );
+
+    signalingRef.current?.updatePeer({ videoEnabled: true });
+    syncTrackDiagnostics();
   }, [syncOutgoingVideoTrack, syncTrackDiagnostics]);
 
-  const setBeautyFilter = useCallback(
-    (preset: BeautyFilterPreset) => {
-      beautyFilterRef.current = preset;
-      setBeautyFilterState(preset);
+  const setVideoFilterSettings = useCallback(
+    (updater: VideoFilterSettings | ((prev: VideoFilterSettings) => VideoFilterSettings)) => {
+      const next =
+        typeof updater === 'function' ? updater(videoFilterSettingsRef.current) : updater;
+      videoFilterSettingsRef.current = next;
+      beautyFilterRef.current = next.preset;
+      setVideoFilterSettingsState(next);
+      setBeautyFilterState(next.preset);
+      saveVideoFilterSettings(next);
+
       if (applyFilterToOutgoingRef.current) {
-        if (filterPipelineRef.current && preset !== 'off') {
-          filterPipelineRef.current.setPreset(preset);
+        const shouldRunPipeline =
+          !next.maxFpsMode &&
+          (next.preset !== 'off' || next.arOverlay !== 'none' || next.zoom > 1.01);
+        if (filterPipelineRef.current && shouldRunPipeline) {
+          filterPipelineRef.current.updateSettings(next);
         } else {
-          void syncOutgoingVideoTrack(preset, applyFilterToOutgoingRef.current);
+          void syncOutgoingVideoTrack(next, applyFilterToOutgoingRef.current);
         }
       }
     },
     [syncOutgoingVideoTrack]
   );
 
+  const setBeautyFilter = useCallback(
+    (preset: BeautyFilterPreset) => {
+      setVideoFilterSettings((prev) => ({
+        ...prev,
+        preset,
+        maxFpsMode: preset === 'off' ? prev.maxFpsMode : false,
+      }));
+    },
+    [setVideoFilterSettings]
+  );
+
   const setApplyFilterToOutgoing = useCallback(
     (enabled: boolean) => {
       applyFilterToOutgoingRef.current = enabled;
       setApplyFilterToOutgoingState(enabled);
-      void syncOutgoingVideoTrack(beautyFilterRef.current, enabled);
+      void syncOutgoingVideoTrack(videoFilterSettingsRef.current, enabled);
     },
     [syncOutgoingVideoTrack]
   );
@@ -1840,7 +2082,7 @@ export function useCallSession(onCallEnded?: (payload: CallSessionEndedPayload) 
     if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
       setMediaPermissionState('unsupported');
       setMediaError(
-        'Camera and microphone API is unavailable in this browser context. Open BabelCall over HTTPS in Chrome, Safari, or Edge.'
+        'Camera and microphone API is unavailable in this browser context. Open HUMMi over HTTPS in Chrome, Safari, or Edge.'
       );
       return;
     }
@@ -1860,7 +2102,12 @@ export function useCallSession(onCallEnded?: (payload: CallSessionEndedPayload) 
           autoGainControl: true,
         },
         video: wantVideo
-          ? { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' }
+          ? {
+              width: { ideal: 640, max: 1280 },
+              height: { ideal: 480, max: 720 },
+              frameRate: { ideal: 24, max: 30 },
+              facingMode: 'user',
+            }
           : false,
       });
     } catch (err) {
@@ -2070,6 +2317,96 @@ export function useCallSession(onCallEnded?: (payload: CallSessionEndedPayload) 
     }
   }, []);
 
+  const refreshAudioDevices = useCallback(async () => {
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.enumerateDevices !== 'function') {
+      setHasBluetoothDevice(false);
+      return [];
+    }
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const outputs = devices.filter((d) => d.kind === 'audiooutput');
+      setAudioOutputDevices(outputs);
+      const btConnected = outputs.some((d) =>
+        /bluetooth|headset|airpod|buds|wireless|hands-free|headphone|tws/i.test(d.label || '')
+      );
+      setHasBluetoothDevice(btConnected);
+      if (!btConnected) {
+        setBluetoothEnabled(false);
+        setSelectedAudioOutputId('');
+        setAudioRouteMode('speaker');
+      }
+      return outputs;
+    } catch {
+      setHasBluetoothDevice(false);
+      return [];
+    }
+  }, []);
+
+  const toggleBluetoothAudio = useCallback(async () => {
+    const outputs = await refreshAudioDevices();
+    const btDevice = outputs.find((d) =>
+      /bluetooth|headset|airpod|buds|wireless|hands-free|headphone|tws/i.test(d.label || '')
+    );
+    const earpieceDevice = outputs.find((d) =>
+      /earpiece|receiver|handset/i.test(d.label || '')
+    );
+    const capAudio = (
+      window as unknown as {
+        Capacitor?: {
+          Plugins?: {
+            AudioRoute?: {
+              setBluetoothSco?: (opts: { enabled: boolean }) => Promise<void>;
+              setSpeakerphoneOn?: (opts: { enabled: boolean }) => Promise<void>;
+            };
+          };
+        };
+      }
+    ).Capacitor?.Plugins?.AudioRoute;
+
+    if (!btDevice) {
+      setBluetoothEnabled(false);
+      setHasBluetoothDevice(false);
+      setAudioRouteMode('speaker');
+      setSelectedAudioOutputId('');
+      void capAudio?.setBluetoothSco?.({ enabled: false }).catch(() => {});
+      return;
+    }
+
+    // Cycle smoothly: bluetooth -> earpiece -> speaker -> bluetooth
+    if (audioRouteMode !== 'bluetooth') {
+      setSelectedAudioOutputId(btDevice.deviceId);
+      setBluetoothEnabled(true);
+      setAudioRouteMode('bluetooth');
+      void capAudio?.setSpeakerphoneOn?.({ enabled: false }).catch(() => {});
+      void capAudio?.setBluetoothSco?.({ enabled: true }).catch(() => {});
+      setCallNotice(`Audio routed to: ${btDevice.label || 'Bluetooth headset'}`);
+    } else if (earpieceDevice) {
+      setSelectedAudioOutputId(earpieceDevice.deviceId);
+      setBluetoothEnabled(false);
+      setAudioRouteMode('earpiece');
+      void capAudio?.setBluetoothSco?.({ enabled: false }).catch(() => {});
+      void capAudio?.setSpeakerphoneOn?.({ enabled: false }).catch(() => {});
+      setCallNotice('Audio switched to phone earpiece.');
+    } else {
+      setSelectedAudioOutputId('');
+      setBluetoothEnabled(false);
+      setAudioRouteMode('speaker');
+      void capAudio?.setBluetoothSco?.({ enabled: false }).catch(() => {});
+      void capAudio?.setSpeakerphoneOn?.({ enabled: true }).catch(() => {});
+      setCallNotice('Audio switched back to device speaker.');
+    }
+  }, [audioRouteMode, refreshAudioDevices]);
+
+  useEffect(() => {
+    if (sessionMode === 'idle') return;
+    void refreshAudioDevices();
+    const handleDeviceChange = () => void refreshAudioDevices();
+    navigator.mediaDevices?.addEventListener?.('devicechange', handleDeviceChange);
+    return () => {
+      navigator.mediaDevices?.removeEventListener?.('devicechange', handleDeviceChange);
+    };
+  }, [sessionMode, refreshAudioDevices]);
+
   useEffect(() => {
     return () => {
       cleanupAll();
@@ -2093,7 +2430,13 @@ export function useCallSession(onCallEnded?: (payload: CallSessionEndedPayload) 
     videoEnabled,
     facingMode,
     beautyFilter,
+    videoFilterSettings,
     applyFilterToOutgoing,
+    audioOutputDevices,
+    selectedAudioOutputId,
+    bluetoothEnabled,
+    hasBluetoothDevice,
+    audioRouteMode,
     translatorMode,
     sourceLang,
     targetLang,
@@ -2122,11 +2465,15 @@ export function useCallSession(onCallEnded?: (payload: CallSessionEndedPayload) 
     retryTranslate,
     retryMediaPermissions,
     endCall,
+    cancelCall,
     toggleMute,
     toggleVideo,
     flipCamera,
     setBeautyFilter,
+    setVideoFilterSettings,
     setApplyFilterToOutgoing,
+    toggleBluetoothAudio,
+    refreshAudioDevices,
     toggleTranslate,
     setTranslatorMode,
     updateLanguages,

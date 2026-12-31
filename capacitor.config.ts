@@ -11,8 +11,9 @@ import type { CapacitorConfig } from '@capacitor/cli';
  * - Never put AI Studio internal preview URLs (ais-dev-* / ais-pre-*) in this config.
  */
 const config: CapacitorConfig = {
+  // Keep appId unchanged ('app.babelcall.mobile') so Android upgrades & keystore stay intact.
   appId: 'app.babelcall.mobile',
-  appName: 'BabelCall',
+  appName: 'HUMMi',
   webDir: 'dist',
   server: {
     androidScheme: 'https',
