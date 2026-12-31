@@ -1494,6 +1494,17 @@ export default function App() {
                       type="button"
                       onClick={() => {
                         setOverflowOpen(false);
+                        setAppMenuOpen(true);
+                      }}
+                      className="w-full min-h-[48px] px-5 py-3 text-right hover:bg-white/5 active:bg-white/10 flex items-center gap-3.5 transition-colors cursor-pointer"
+                    >
+                      <Download className="w-5 h-5 text-[#25D366] shrink-0" />
+                      <span className="font-medium">تحميل التطبيق (APK)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOverflowOpen(false);
                         navigateToTab('settings');
                       }}
                       className="w-full min-h-[48px] px-5 py-3 text-right hover:bg-white/5 active:bg-white/10 flex items-center gap-3.5 transition-colors cursor-pointer"
@@ -1802,9 +1813,9 @@ export default function App() {
                           🎧
                         </div>
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm font-bold text-ink">HUMMi Translation Channel</p>
+                          <p className="text-sm font-bold text-ink">قناة تحديثات HUMMi</p>
                           <p className="text-xs text-ink-muted truncate">
-                            Latest live call translation updates and Android releases
+                            آخر تحديثات الترجمة الفورية وإصدارات تطبيق أندرويد
                           </p>
                         </div>
                       </div>
@@ -1820,9 +1831,9 @@ export default function App() {
                       <Smartphone className="w-6 h-6" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-bold text-ink">Android APK</p>
+                      <p className="text-sm font-bold text-ink">تحميل تطبيق أندرويد (APK)</p>
                       <p className="text-xs text-ink-muted mt-0.5">
-                        Download the latest build, follow GitHub releases, or install on your phone
+                        حمّل أحدث إصدار مباشر من التطبيق وثبّته على هاتفك
                       </p>
                     </div>
                   </button>
@@ -1836,9 +1847,9 @@ export default function App() {
                       <Share2 className="w-5 h-5 text-accent-hover" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-bold text-ink">Share HUMMi</p>
+                      <p className="text-sm font-bold text-ink">مشاركة HUMMi</p>
                       <p className="text-xs text-ink-muted mt-0.5">
-                        Share the public app link or your personal handle link
+                        شارك رابط التطبيق العام أو رابط معرّفك الشخصي
                       </p>
                     </div>
                   </button>

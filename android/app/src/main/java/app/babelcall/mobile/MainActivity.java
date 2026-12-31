@@ -1,14 +1,19 @@
 package app.babelcall.mobile;
 
 import android.Manifest;
+import android.app.Dialog;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
+import android.os.Message;
+import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.webkit.WebViewClient;
 
 import androidx.annotation.NonNull;
 import androidx.core.app.ActivityCompat;
@@ -88,9 +93,60 @@ public class MainActivity extends BridgeActivity {
         settings.setDomStorageEnabled(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setJavaScriptCanOpenWindowsAutomatically(true);
+        settings.setSupportMultipleWindows(true);
+        CookieManager cookieManager = CookieManager.getInstance();
+        cookieManager.setAcceptCookie(true);
+        cookieManager.setAcceptThirdPartyCookies(webView, true);
         webView.addJavascriptInterface(new HummiPrivacyBridge(), "HummiPrivacyBridge");
 
         webView.setWebChromeClient(new BridgeWebChromeClient(this.bridge) {
+            @Override
+            public boolean onCreateWindow(
+                WebView view,
+                boolean isDialog,
+                boolean isUserGesture,
+                Message resultMsg
+            ) {
+                WebView popupView = new WebView(MainActivity.this);
+                WebSettings popupSettings = popupView.getSettings();
+                popupSettings.setJavaScriptEnabled(true);
+                popupSettings.setDomStorageEnabled(true);
+                popupSettings.setJavaScriptCanOpenWindowsAutomatically(true);
+                popupSettings.setSupportMultipleWindows(true);
+                CookieManager.getInstance().setAcceptThirdPartyCookies(popupView, true);
+
+                Dialog dialog = new Dialog(MainActivity.this, android.R.style.Theme_DeviceDefault_NoActionBar);
+                if (isScreenshotBlockedPref() && dialog.getWindow() != null) {
+                    dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+                }
+                dialog.setContentView(
+                    popupView,
+                    new ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                );
+
+                popupView.setWebViewClient(new WebViewClient());
+                popupView.setWebChromeClient(new android.webkit.WebChromeClient() {
+                    @Override
+                    public void onCloseWindow(WebView window) {
+                        if (dialog.isShowing()) {
+                            dialog.dismiss();
+                        }
+                        window.destroy();
+                    }
+                });
+
+                dialog.setOnDismissListener(d -> popupView.destroy());
+                dialog.show();
+
+                WebView.WebViewTransport transport = (WebView.WebViewTransport) resultMsg.obj;
+                transport.setWebView(popupView);
+                resultMsg.sendToTarget();
+                return true;
+            }
+
             @Override
             public void onPermissionRequest(final PermissionRequest request) {
                 runOnUiThread(() -> {

@@ -1,7 +1,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import {
+  getRedirectResult,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   User,
 } from 'firebase/auth';
@@ -123,6 +126,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [contacts]);
 
   useEffect(() => {
+    // Handle returning Google OAuth redirect result inside native Capacitor APK
+    if (Capacitor.isNativePlatform()) {
+      void getRedirectResult(auth).catch((err: unknown) => {
+        const code = (err as { code?: string })?.code;
+        if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return;
+        console.warn('Redirect sign-in warning:', err);
+        if (code === 'auth/unauthorized-domain') {
+          setAuthError('النطاق غير مصرح به في Firebase Auth. أضف localhost ضمن Authorized domains في Firebase Console.');
+        } else {
+          setAuthError(
+            err instanceof Error
+              ? err.message
+              : 'تعذر إكمال تسجيل الدخول بجوجل داخل تطبيق أندرويد.'
+          );
+        }
+      });
+    }
+
     const unsub = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
       setAuthReady(true);
@@ -549,11 +570,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signInWithGoogle = useCallback(async () => {
     setAuthError(null);
+    if (Capacitor.isNativePlatform()) {
+      try {
+        await signInWithRedirect(auth, googleProvider);
+      } catch (err: unknown) {
+        const code = (err as { code?: string })?.code;
+        if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return;
+        setAuthError(
+          err instanceof Error
+            ? err.message
+            : 'تعذر فتح تسجيل الدخول بحساب جوجل داخل التطبيق.'
+        );
+      }
+      return;
+    }
+
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code;
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return;
+      if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirectErr) {
+          setAuthError(redirectErr instanceof Error ? redirectErr.message : 'تعذر تسجيل الدخول بجوجل.');
+          return;
+        }
+      }
       setAuthError(err instanceof Error ? err.message : 'تعذر تسجيل الدخول بجوجل.');
     }
   }, []);

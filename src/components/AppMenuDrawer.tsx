@@ -53,6 +53,7 @@ export function AppMenuDrawer({
   const [editingUrl, setEditingUrl] = useState<boolean>(false);
   const [releaseState, setReleaseState] = useState<ReleaseProbeState>('checking');
   const [resolvedDownloadUrl, setResolvedDownloadUrl] = useState<string>(() => getApkDownloadUrl());
+  const [apkMeta, setApkMeta] = useState<{ sizeMb?: string; updatedAt?: string }>({});
   const [pwaHelpOpen, setPwaHelpOpen] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const urlInputRef = useRef<HTMLInputElement | null>(null);
@@ -80,18 +81,37 @@ export function AppMenuDrawer({
         return;
       }
       const data = (await res.json()) as {
-        assets?: Array<{ name?: string; browser_download_url?: string }>;
+        assets?: Array<{
+          name?: string;
+          browser_download_url?: string;
+          size?: number;
+          updated_at?: string;
+        }>;
       };
       const apkAsset = data.assets?.find(
         (a) => typeof a.name === 'string' && a.name.toLowerCase().endsWith('.apk')
       );
       if (apkAsset?.browser_download_url) {
         setResolvedDownloadUrl(apkAsset.browser_download_url);
+        setApkMeta({
+          sizeMb:
+            typeof apkAsset.size === 'number' && apkAsset.size > 0
+              ? `${(apkAsset.size / (1024 * 1024)).toFixed(1)} MB`
+              : undefined,
+          updatedAt: apkAsset.updated_at
+            ? new Date(apkAsset.updated_at).toLocaleDateString('ar-EG', {
+                day: 'numeric',
+                month: 'short',
+              })
+            : undefined,
+        });
         setReleaseState('ready');
       } else {
+        setApkMeta({});
         setReleaseState('missing');
       }
     } catch {
+      setApkMeta({});
       setReleaseState('missing');
     }
   };
@@ -217,8 +237,15 @@ export function AppMenuDrawer({
                 </div>
                 <h3 className="text-base font-bold text-ink">تحميل تطبيق الأندرويد APK</h3>
                 <p className="text-xs text-ink-muted leading-relaxed">
-                  نسخة Capacitor الأصلية تدعم الكاميرا والميكروفون ومكالمات WebRTC مباشرة على هاتفك.
+                  نسخة أندرويد الأصلية تدعم الكاميرا والميكروفون ومكالمات WebRTC وحماية منع لقطات الشاشة (FLAG_SECURE).
                 </p>
+                {(apkMeta.sizeMb || apkMeta.updatedAt) && (
+                  <p className="text-[11px] font-medium text-[#25D366]">
+                    {[apkMeta.sizeMb ? `الحجم: ${apkMeta.sizeMb}` : '', apkMeta.updatedAt ? `آخر تحديث: ${apkMeta.updatedAt}` : '']
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                )}
               </div>
               <button
                 type="button"
@@ -263,20 +290,38 @@ export function AppMenuDrawer({
             )}
 
             {resolvedDownloadUrl && (
-              <a
-                href={resolvedDownloadUrl}
-                download="babelcall-app-debug.apk"
-                rel="noopener noreferrer"
-                onClick={() => onToast('جارٍ فتح رابط تحميل APK…')}
-                className={`w-full h-11 rounded-xl font-semibold text-xs inline-flex items-center justify-center gap-2 transition-colors ${
-                  releaseState === 'missing'
-                    ? 'bg-surface-subtle hover:bg-hairline text-ink border border-hairline'
-                    : 'bg-accent-hover hover:bg-accent text-[#0B141A]'
-                }`}
-              >
-                <Download className="w-4 h-4" />
-                <span>تحميل APK (v{APP_VERSION})</span>
-              </a>
+              <div className="flex items-center gap-2">
+                <a
+                  href={resolvedDownloadUrl}
+                  download="HUMMi-app-debug.apk"
+                  rel="noopener noreferrer"
+                  onClick={() => onToast('جارٍ بدء تحميل تطبيق HUMMi (APK)…')}
+                  className={`flex-1 h-11 rounded-xl font-bold text-xs inline-flex items-center justify-center gap-2 transition-colors ${
+                    releaseState === 'missing'
+                      ? 'bg-surface-subtle hover:bg-hairline text-ink border border-hairline'
+                      : 'bg-accent-hover hover:bg-accent text-[#0B141A]'
+                  }`}
+                >
+                  <Download className="w-4 h-4" />
+                  <span>تحميل APK الآن</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const ok = await copyTextToClipboard(resolvedDownloadUrl);
+                    if (ok) markCopied('apkLink', 'تم نسخ رابط تحميل APK.');
+                  }}
+                  className="h-11 w-11 rounded-xl bg-surface-subtle hover:bg-hairline border border-hairline text-ink flex items-center justify-center shrink-0 cursor-pointer"
+                  title="نسخ رابط تحميل APK"
+                  aria-label="نسخ رابط تحميل APK"
+                >
+                  {copiedKey === 'apkLink' ? (
+                    <Check className="w-4 h-4 text-[#25D366]" />
+                  ) : (
+                    <Copy className="w-4 h-4" />
+                  )}
+                </button>
+              </div>
             )}
 
             <div className="flex items-center justify-between gap-2 text-[11px] text-ink-muted">

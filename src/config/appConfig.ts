@@ -106,6 +106,10 @@ export function getApkDownloadUrl(): string {
   try {
     const saved = localStorage.getItem(APK_URL_KEY);
     if (saved) {
+      if (saved.includes('Babelcall2026-apk')) {
+        localStorage.removeItem(APK_URL_KEY);
+        return DEFAULT_APK_DOWNLOAD_URL;
+      }
       const parsed = new URL(saved);
       if (parsed.protocol === 'https:' && !isInternalPreviewOrLocalUrl(saved)) {
         return saved;

@@ -8,6 +8,7 @@ import {
   Check,
   ChevronDown,
   Copy,
+  Download,
   Globe,
   HelpCircle,
   Info,
@@ -53,6 +54,7 @@ import {
 } from '../utils/notifications';
 import { useAppLanguage } from '../contexts/AppLanguageContext';
 import { useScreenGuard } from '../contexts/ScreenGuardContext';
+import { getApkDownloadUrl } from '../config/appConfig';
 import {
   AppLanguageOption,
   resolveAppLanguage,
@@ -1004,6 +1006,35 @@ export function WhatsAppSettingsView({
               </div>
             )}
           </div>
+        </div>
+
+        {/* Direct Android APK Download Card */}
+        <div className="rounded-2xl bg-[#182329] border border-[#00A884]/35 p-4 flex items-center justify-between gap-3 shadow-lg">
+          <button
+            type="button"
+            onClick={onOpenAppMenu}
+            className="flex items-center gap-3 min-w-0 flex-1 text-right cursor-pointer"
+          >
+            <div className="w-11 h-11 rounded-full bg-[#0A332C] text-[#25D366] flex items-center justify-center shrink-0">
+              <Smartphone className="w-5 h-5" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-[15px] font-bold text-ink truncate">تحميل تطبيق أندرويد (APK)</p>
+              <p className="text-[11px] text-ink-muted truncate mt-0.5">
+                يدعم منع لقطات الشاشة والمكالمات المباشرة
+              </p>
+            </div>
+          </button>
+          <a
+            href={getApkDownloadUrl()}
+            download="HUMMi-app-debug.apk"
+            rel="noopener noreferrer"
+            onClick={() => onToast('جارٍ بدء تحميل تطبيق HUMMi (APK)…')}
+            className="h-10 px-4 rounded-xl bg-[#25D366] hover:bg-[#00A884] text-[#0B141A] text-xs font-bold inline-flex items-center gap-1.5 shrink-0 transition-colors"
+          >
+            <Download className="w-4 h-4" />
+            <span>تحميل</span>
+          </a>
         </div>
 
         {/* Owner-Only Admin Dashboard Entry (strictly restricted to owner email) */}
