@@ -1,8 +1,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
+import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import {
-  getRedirectResult,
+  GoogleAuthProvider,
   onAuthStateChanged,
+  signInWithCredential,
   signInWithPopup,
   signInWithRedirect,
   signOut,
@@ -102,6 +104,33 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+const formatAuthError = (err: unknown): string => {
+  const code = (err as { code?: string })?.code || '';
+  const message = err instanceof Error ? err.message : String(err || '');
+  if (code === 'auth/unauthorized-domain') {
+    return 'النطاق غير مصرح به في Firebase Auth (auth/unauthorized-domain). أضف localhost ضمن Authorized domains في Firebase Console.';
+  }
+  if (code === 'auth/network-request-failed') {
+    return 'تعذر الاتصال بخدمة جوجل. تحقق من الإنترنت وحاول مرة أخرى (auth/network-request-failed).';
+  }
+  if (code === 'auth/operation-not-supported-in-this-environment') {
+    return 'تسجيل الدخول داخل متصفح التطبيق غير مدعوم في هذه البيئة (auth/operation-not-supported-in-this-environment).';
+  }
+  if (message.includes('CREDENTIAL_NOT_AVAILABLE') || message.includes('reauth failed') || message.includes('[16]')) {
+    return 'لم يتم العثور على حساب Google متوافق أو بصمة SHA-1 غير مضافة في Firebase Console. انسخ SHA-1 من ملخص GitHub Actions وأضفه في إعدادات تطبيق أندرويد بـ Firebase.';
+  }
+  if (message.toLowerCase().includes('missing initial state')) {
+    return 'متصفح التطبيق الداخلي (WebView) فقد جلسة التحقق أثناء التحويل.';
+  }
+  if (message.toLowerCase().includes('invalid') && message.toLowerCase().includes('action')) {
+    return 'رابط التحقق غير صالح داخل WebView (The requested action is invalid).';
+  }
+  if (code) {
+    return `تعذر تسجيل الدخول بحساب جوجل (${code}): ${message}`;
+  }
+  return message || 'تعذر إكمال تسجيل الدخول بجوجل داخل تطبيق أندرويد.';
+};
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
@@ -126,24 +155,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [contacts]);
 
   useEffect(() => {
-    // Handle returning Google OAuth redirect result inside native Capacitor APK
-    if (Capacitor.isNativePlatform()) {
-      void getRedirectResult(auth).catch((err: unknown) => {
-        const code = (err as { code?: string })?.code;
-        if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return;
-        console.warn('Redirect sign-in warning:', err);
-        if (code === 'auth/unauthorized-domain') {
-          setAuthError('النطاق غير مصرح به في Firebase Auth. أضف localhost ضمن Authorized domains في Firebase Console.');
-        } else {
-          setAuthError(
-            err instanceof Error
-              ? err.message
-              : 'تعذر إكمال تسجيل الدخول بجوجل داخل تطبيق أندرويد.'
-          );
-        }
-      });
-    }
-
     const unsub = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
       setAuthReady(true);
@@ -572,15 +583,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setAuthError(null);
     if (Capacitor.isNativePlatform()) {
       try {
-        await signInWithRedirect(auth, googleProvider);
+        const result = await FirebaseAuthentication.signInWithGoogle();
+        const idToken = result.credential?.idToken;
+        if (!idToken) {
+          setAuthError('لم يصل رمز التحقق من Google (idToken). تأكد من إضافة بصمة SHA-1 في Firebase Console.');
+          return;
+        }
+        const credential = GoogleAuthProvider.credential(idToken);
+        await signInWithCredential(auth, credential);
       } catch (err: unknown) {
-        const code = (err as { code?: string })?.code;
-        if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return;
-        setAuthError(
-          err instanceof Error
-            ? err.message
-            : 'تعذر فتح تسجيل الدخول بحساب جوجل داخل التطبيق.'
-        );
+        const code = (err as { code?: string })?.code || '';
+        const msg = err instanceof Error ? err.message : String(err || '');
+        if (
+          code === 'auth/popup-closed-by-user' ||
+          code === 'auth/cancelled-popup-request' ||
+          msg.includes('SIGN_IN_CANCELED') ||
+          msg.toLowerCase().includes('cancelled by user')
+        ) {
+          return;
+        }
+        setAuthError(formatAuthError(err));
       }
       return;
     }
@@ -595,15 +617,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           await signInWithRedirect(auth, googleProvider);
           return;
         } catch (redirectErr) {
-          setAuthError(redirectErr instanceof Error ? redirectErr.message : 'تعذر تسجيل الدخول بجوجل.');
+          setAuthError(formatAuthError(redirectErr));
           return;
         }
       }
-      setAuthError(err instanceof Error ? err.message : 'تعذر تسجيل الدخول بجوجل.');
+      setAuthError(formatAuthError(err));
     }
   }, []);
 
   const signOutUser = useCallback(async () => {
+    if (Capacitor.isNativePlatform()) {
+      try {
+        await FirebaseAuthentication.signOut();
+      } catch {
+        // Continue signing out of Firebase JS SDK
+      }
+    }
     await signOut(auth);
   }, []);
 

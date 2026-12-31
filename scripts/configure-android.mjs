@@ -53,3 +53,25 @@ if (!xml.includes('android:supportsRtl="true"')) {
 
 fs.writeFileSync(manifestPath, xml, 'utf8');
 console.log('[configure-android] Verified WebRTC permissions and features in AndroidManifest.xml');
+
+// Enable Google Sign-In dependencies for @capacitor-firebase/authentication
+const variablesPath = path.resolve('android/variables.gradle');
+if (fs.existsSync(variablesPath)) {
+  let vars = fs.readFileSync(variablesPath, 'utf8');
+  if (!vars.includes('rgcfaIncludeGoogle')) {
+    vars = vars.replace(/\bext\s*\{/, 'ext {\n    rgcfaIncludeGoogle = true');
+    fs.writeFileSync(variablesPath, vars, 'utf8');
+    console.log('[configure-android] Enabled rgcfaIncludeGoogle = true in android/variables.gradle');
+  } else if (/rgcfaIncludeGoogle\s*=\s*false/.test(vars)) {
+    vars = vars.replace(/rgcfaIncludeGoogle\s*=\s*false/, 'rgcfaIncludeGoogle = true');
+    fs.writeFileSync(variablesPath, vars, 'utf8');
+    console.log('[configure-android] Switched rgcfaIncludeGoogle to true in android/variables.gradle');
+  }
+}
+
+const googleServicesPath = path.resolve('android/app/google-services.json');
+if (fs.existsSync(googleServicesPath)) {
+  console.log('[configure-android] Verified android/app/google-services.json is present');
+} else {
+  console.warn('[configure-android] WARNING: android/app/google-services.json is missing — native Google Sign-In requires it.');
+}

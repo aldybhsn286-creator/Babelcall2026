@@ -166,6 +166,8 @@ export default function App() {
     declineFriendRequest,
     removeFriend,
     dismissIncomingInvite,
+    authError,
+    clearAuthError,
   } = useAuth();
   const { appLanguage } = useAppLanguage();
 
@@ -2053,6 +2055,22 @@ export default function App() {
                       className="px-3 py-1.5 rounded-full bg-accent-hover hover:bg-accent text-[#0B141A] text-[11px] font-bold whitespace-nowrap cursor-pointer shrink-0"
                     >
                       دخول جوجل
+                    </button>
+                  </div>
+                )}
+                {authError && (
+                  <div
+                    role="alert"
+                    className="mx-3 my-2 px-3 py-2.5 rounded-xl bg-rose-950/75 text-rose-100 text-[11.5px] leading-relaxed flex items-start justify-between gap-2"
+                  >
+                    <span className="break-words min-w-0 flex-1">{authError}</span>
+                    <button
+                      type="button"
+                      onClick={clearAuthError}
+                      className="p-0.5 rounded-full hover:bg-rose-900/70 text-rose-200 cursor-pointer shrink-0"
+                      aria-label="إغلاق الرسالة"
+                    >
+                      <X className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 )}

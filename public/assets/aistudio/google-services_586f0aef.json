@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "687268028867",
+    "project_id": "reflecting-breaker-13x0l",
+    "storage_bucket": "reflecting-breaker-13x0l.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:687268028867:android:2b0e8bff1cd4b65fe45d76",
+        "android_client_info": {
+          "package_name": "app.babelcall.mobile"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "687268028867-ujajle64in4qeqr9avllmt5ik7tnb9g7.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDDJUxeKlpDLFew0rGBO6RUlhwdB-AFmBI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "687268028867-ujajle64in4qeqr9avllmt5ik7tnb9g7.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

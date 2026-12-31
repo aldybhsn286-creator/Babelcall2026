@@ -33,6 +33,10 @@ const config: CapacitorConfig = {
   },
   plugins: {
     Share: {},
+    FirebaseAuthentication: {
+      skipNativeAuth: true,
+      providers: ['google.com'],
+    },
   },
 };
 
